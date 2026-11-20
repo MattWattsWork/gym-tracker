@@ -31,7 +31,22 @@ export function dayLabel(iso: string, todayIso: string = todayISO()): string {
   return iso === yesterday ? 'Yesterday' : formatDate(iso)
 }
 
-const shortFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' })
+/** Whole calendar days from `fromIso` to `toIso` (DST-proof). */
+export function daysBetween(fromIso: string, toIso: string): number {
+  const utc = (iso: string) => {
+    const [y, m, d] = iso.split('-').map(Number)
+    return Date.UTC(y, m - 1, d)
+  }
+  return Math.round((utc(toIso) - utc(fromIso)) / 86_400_000)
+}
+
+/** "today", "yesterday" or "7 days ago" */
+export function relativeDays(iso: string, today: string = todayISO()): string {
+  const days = daysBetween(iso, today)
+  return days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`
+}
+
+const shortFormat =new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' })
 
 /** "13 Nov" */
 export function formatShortDate(isoOrTime: string | number): string {

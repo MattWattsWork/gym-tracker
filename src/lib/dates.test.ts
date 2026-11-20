@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { dayLabel, formatDate, formatMonth, parseISODate, todayISO } from './dates'
+import { dayLabel, daysBetween, formatDate, formatMonth, parseISODate, relativeDays, todayISO } from './dates'
+
+describe('daysBetween / relativeDays', () => {
+  it('counts calendar days, unaffected by clock changes', () => {
+    expect(daysBetween('2026-11-13', '2026-11-20')).toBe(7)
+    expect(daysBetween('2026-10-24', '2026-10-26')).toBe(2) // UK clocks go back on 25 Oct
+  })
+
+  it('describes how long ago a date was', () => {
+    expect(relativeDays('2026-11-20', '2026-11-20')).toBe('today')
+    expect(relativeDays('2026-11-19', '2026-11-20')).toBe('yesterday')
+    expect(relativeDays('2026-11-13', '2026-11-20')).toBe('7 days ago')
+  })
+})
 
 describe('dayLabel', () => {
   it('says Today and Yesterday, including across a month boundary', () => {

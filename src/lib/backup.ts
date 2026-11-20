@@ -1,0 +1,249 @@
+import type { Exercise, Workout, WorkoutExercise, WorkoutSet } from '../db/db'
+import { estimateOneRepMax } from './calc'
+import type { CsvValue } from './csv'
+import { MAX_REPS, MAX_WEIGHT } from './parse'
+
+export const BACKUP_APP = 'gym-tracker'
+export const BACKUP_VERSION = 1
+const MAX_LISTED_ERRORS = 5
+
+export interface BackupData {
+  exercises: Exercise[]
+  workouts: Workout[]
+  workoutExercises: WorkoutExercise[]
+  sets: WorkoutSet[]
+}
+
+export interface BackupFile extends BackupData {
+  app: typeof BACKUP_APP
+  version: number
+  exportedAt: string
+}
+
+export type ParseResult =
+  | { ok: true; data: BackupData; exportedAt?: string }
+  | { ok: false; errors: string[] }
+
+export function createBackupFile(data: BackupData, now: Date = new Date()): BackupFile {
+  return { app: BACKUP_APP, version: BACKUP_VERSION, exportedAt: now.toISOString(), ...data }
+}
+
+type Raw = Record<string, unknown>
+
+const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v)
+const isId = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0
+const isWhole = (v: unknown, min: number, max = Number.MAX_SAFE_INTEGER): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max
+const isDate = (v: unknown): v is string =>
+  typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(new Date(v).getTime())
+const isOptionalString = (v: unknown) => v === undefined || typeof v === 'string'
+
+const fail = (message: string): ParseResult => ({ ok: false, errors: [message] })
+
+/**
+ * Validates every record of one table. Each record needs a unique positive id; `build`
+ * returns the cleaned record or a problem description.
+ */
+function collect<T>(
+  list: unknown[],
+  noun: string,
+  build: (record: Raw) => T | string,
+  problems: string[],
+): { records: T[]; ids: Set<number> } {
+  const records: T[] = []
+  const ids = new Set<number>()
+  list.forEach((record, index) => {
+    const label = `${noun} ${isObject(record) && isId(record.id) ? record.id : `#${index + 1}`}`
+    if (!isObject(record) || !isId(record.id)) {
+      problems.push(`${label}: id must be a positive whole number.`)
+      return
+    }
+    if (ids.has(record.id)) {
+      problems.push(`${label}: the id is used twice.`)
+      return
+    }
+    ids.add(record.id)
+    const result = build(record)
+    if (typeof result === 'string') problems.push(`${label}: ${result}`)
+    else records.push(result)
+  })
+  return { records, ids }
+}
+
+/** Checks a backup file completely before anything is imported. */
+export function parseBackup(text: string): ParseResult {
+  let raw: unknown
+  try {
+    raw = JSON.parse(text)
+  } catch {
+    return fail('This file is not valid JSON.')
+  }
+  if (!isObject(raw) || raw.app !== BACKUP_APP) return fail('This file is not a Gym Tracker backup.')
+  if (!isWhole(raw.version, 1)) return fail('The backup has an unknown format version.')
+  if (raw.version > BACKUP_VERSION) {
+    return fail('This backup was made by a newer version of Gym Tracker. Update the app, then try again.')
+  }
+  for (const key of ['exercises', 'workouts', 'workoutExercises', 'sets']) {
+    if (!Array.isArray(raw[key])) return fail(`The backup has no "${key}" list.`)
+  }
+
+  const exportedAt = typeof raw.exportedAt === 'string' ? raw.exportedAt : undefined
+  const createdAt = (r: Raw) =>
+    typeof r.createdAt === 'string' ? r.createdAt : (exportedAt ?? new Date().toISOString())
+  const problems: string[] = []
+
+  const names = new Set<string>()
+  const exercises = collect<Exercise>(
+    raw.exercises as unknown[],
+    'Exercise',
+    (r) => {
+      if (typeof r.name !== 'string' || !r.name.trim()) return 'name is missing.'
+      const key = r.name.trim().toLowerCase()
+      if (names.has(key)) return `the name "${r.name}" is used twice.`
+      names.add(key)
+      if (!isOptionalString(r.muscleGroup)) return 'muscle group must be text.'
+      return {
+        id: r.id as number,
+        name: r.name.trim(),
+        ...(r.muscleGroup ? { muscleGroup: r.muscleGroup as string } : {}),
+        createdAt: createdAt(r),
+      }
+    },
+    problems,
+  )
+
+  const workouts = collect<Workout>(
+    raw.workouts as unknown[],
+    'Workout',
+    (r) => {
+      if (!isDate(r.date)) return 'date must look like 2026-11-20.'
+      if (!isOptionalString(r.notes)) return 'notes must be text.'
+      return {
+        id: r.id as number,
+        date: r.date,
+        ...(r.notes ? { notes: r.notes as string } : {}),
+        ...(r.isSample === true ? { isSample: true } : {}),
+        createdAt: createdAt(r),
+      }
+    },
+    problems,
+  )
+
+  const references = (r: Raw): string | null => {
+    if (!workouts.ids.has(r.workoutId as number)) return `workout ${String(r.workoutId)} is not in the backup.`
+    if (!exercises.ids.has(r.exerciseId as number)) return `exercise ${String(r.exerciseId)} is not in the backup.`
+    return null
+  }
+
+  const workoutExercises = collect<WorkoutExercise>(
+    raw.workoutExercises as unknown[],
+    'Workout exercise',
+    (r) => {
+      const missing = references(r)
+      if (missing) return missing
+      if (!isWhole(r.position, 0)) return 'position must be a whole number.'
+      return {
+        id: r.id as number,
+        workoutId: r.workoutId as number,
+        exerciseId: r.exerciseId as number,
+        position: r.position,
+      }
+    },
+    problems,
+  )
+
+  const sets = collect<WorkoutSet>(
+    raw.sets as unknown[],
+    'Set',
+    (r) => {
+      const missing = references(r)
+      if (missing) return missing
+      if (!isWhole(r.setNumber, 1)) return 'set number must be a whole number from 1.'
+      if (typeof r.weightKg !== 'number' || !(r.weightKg >= 0 && r.weightKg <= MAX_WEIGHT)) {
+        return `weight must be between 0 and ${MAX_WEIGHT} kg.`
+      }
+      if (!isWhole(r.reps, 1, MAX_REPS)) return `reps must be a whole number from 1 to ${MAX_REPS}.`
+      return {
+        id: r.id as number,
+        workoutId: r.workoutId as number,
+        exerciseId: r.exerciseId as number,
+        setNumber: r.setNumber,
+        weightKg: r.weightKg,
+        reps: r.reps,
+        createdAt: createdAt(r),
+      }
+    },
+    problems,
+  )
+
+  if (problems.length > 0) {
+    const extra = problems.length - MAX_LISTED_ERRORS
+    return {
+      ok: false,
+      errors:
+        extra > 0
+          ? [...problems.slice(0, MAX_LISTED_ERRORS), `…and ${extra} more problem${extra === 1 ? '' : 's'}.`]
+          : problems,
+    }
+  }
+
+  return {
+    ok: true,
+    data: {
+      exercises: exercises.records,
+      workouts: workouts.records,
+      workoutExercises: workoutExercises.records,
+      sets: sets.records,
+    },
+    ...(exportedAt ? { exportedAt } : {}),
+  }
+}
+
+export const CSV_HEADER = [
+  'date',
+  'workout_notes',
+  'exercise',
+  'muscle_group',
+  'set_number',
+  'weight_kg',
+  'reps',
+  'est_1rm_kg',
+] as const
+
+/** One row per set, oldest workout first, exercises in workout order. */
+export function backupToCsvRows(data: BackupData): { header: string[]; rows: CsvValue[][] } {
+  const exercises = new Map(data.exercises.map((e) => [e.id, e]))
+  const workouts = new Map(data.workouts.map((w) => [w.id, w]))
+  const positions = new Map(data.workoutExercises.map((l) => [`${l.workoutId}:${l.exerciseId}`, l.position]))
+  const position = (s: WorkoutSet) => positions.get(`${s.workoutId}:${s.exerciseId}`) ?? 1e9
+
+  const rows = data.sets
+    .filter((s) => workouts.has(s.workoutId) && exercises.has(s.exerciseId))
+    .sort((a, b) => {
+      const dateA = workouts.get(a.workoutId)!.date
+      const dateB = workouts.get(b.workoutId)!.date
+      if (dateA !== dateB) return dateA < dateB ? -1 : 1
+      return (
+        a.workoutId - b.workoutId ||
+        position(a) - position(b) ||
+        a.exerciseId - b.exerciseId ||
+        a.setNumber - b.setNumber
+      )
+    })
+    .map((s) => {
+      const workout = workouts.get(s.workoutId)!
+      const exercise = exercises.get(s.exerciseId)!
+      return [
+        workout.date,
+        workout.notes ?? '',
+        exercise.name,
+        exercise.muscleGroup ?? '',
+        s.setNumber,
+        s.weightKg,
+        s.reps,
+        Math.round(estimateOneRepMax(s.weightKg, s.reps) * 10) / 10,
+      ]
+    })
+
+  return { header: [...CSV_HEADER], rows }
+}

@@ -1,0 +1,41 @@
+import 'fake-indexeddb/auto'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { createBackupFile, parseBackup } from '../lib/backup'
+import { readAllData, replaceAllData } from './backup'
+import { db } from './db'
+import { addSet, createExercise, createWorkout } from './repo'
+
+beforeEach(async () => {
+  await db.delete()
+  await db.open()
+})
+
+describe('export and import', () => {
+  it('restores exactly what was exported, replacing anything added since', async () => {
+    const squat = await createExercise('Zercher Squat', 'Legs')
+    const workout = await createWorkout('2026-11-18', 'Heavy day')
+    await addSet(workout, squat, 100, 5)
+    await addSet(workout, squat, 100, 4)
+    const exported = await readAllData()
+
+    // Changes made after the backup should disappear on restore.
+    const later = await createWorkout('2026-11-19')
+    await addSet(later, squat, 105, 5)
+    await createExercise('Temporary')
+
+    const parsed = parseBackup(JSON.stringify(createBackupFile(exported)))
+    if (!parsed.ok) throw new Error(parsed.errors.join(' '))
+    await replaceAllData(parsed.data)
+
+    expect(await readAllData()).toEqual(exported)
+  })
+
+  it('keeps new ids above the restored ones', async () => {
+    const workout = await createWorkout('2026-11-18')
+    const data = await readAllData()
+    await db.workouts.clear()
+    await replaceAllData(data)
+
+    expect(await createWorkout('2026-11-20')).toBeGreaterThan(workout)
+  })
+})
