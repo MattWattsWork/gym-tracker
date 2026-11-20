@@ -1,14 +1,20 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ChevronRight, Plus } from 'lucide-react'
+import { ChevronRight, Download, Plus } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
+import { exportJsonBackup } from '../backupActions'
+import { InstallHint } from '../components/InstallHint'
 import { PageHeader } from '../components/PageHeader'
 import { SampleDataControls } from '../components/SampleDataControls'
 import { useToast } from '../components/Toast'
 import { db, type Workout } from '../db/db'
 import { createWorkout } from '../db/repo'
-import { formatDate, todayISO } from '../lib/dates'
+import { daysBetween, formatDate, relativeDays, todayISO } from '../lib/dates'
 import { summaryStats } from '../lib/stats'
+import { updateSettings, useSettings } from '../settings'
 import { btn, card, cx, fieldLabel, muted, plural } from '../ui'
+
+const BACKUP_NUDGE_AFTER_WORKOUTS = 10
+const BACKUP_NUDGE_AFTER_DAYS = 30
 
 /** Dates of workouts that have at least one set (empty workouts don't count). */
 async function loggedWorkoutDates(): Promise<string[]> {
@@ -44,6 +50,22 @@ export default function HomePage() {
   }, [today])
   const dates = useLiveQuery(loggedWorkoutDates, [])
   const totalWorkouts = useLiveQuery(() => db.workouts.count(), [])
+  const ownWorkouts = useLiveQuery(() => db.workouts.filter((w) => !w.isSample).count(), [])
+  const settings = useSettings()
+  const lastBackupDate = settings.lastBackupAt ? todayISO(new Date(settings.lastBackupAt)) : undefined
+  const backupDue =
+    ownWorkouts !== undefined &&
+    ownWorkouts >= BACKUP_NUDGE_AFTER_WORKOUTS &&
+    (!lastBackupDate || daysBetween(lastBackupDate, today) > BACKUP_NUDGE_AFTER_DAYS)
+
+  async function backUpNow() {
+    try {
+      const outcome = await exportJsonBackup()
+      if (outcome !== 'cancelled') toast('Backup saved', 'success')
+    } catch {
+      toast('Could not create the backup.', 'error')
+    }
+  }
 
   async function start() {
     try {
@@ -113,6 +135,28 @@ export default function HomePage() {
               Workouts with at least one set. Weeks run Monday to Sunday.
             </p>
           </section>
+        )}
+
+        {backupDue && (
+          <section className={cx(card, 'ring-amber-300 dark:ring-amber-700')} aria-labelledby="backup-heading">
+            <h2 id="backup-heading" className="font-semibold">
+              Time for a backup
+            </h2>
+            <p className={cx('mt-1 text-sm', muted)}>
+              {lastBackupDate
+                ? `Your last backup was ${relativeDays(lastBackupDate, today)}.`
+                : 'You haven’t backed up yet.'}{' '}
+              Your workouts live only on this phone, so keep a copy in Files or iCloud Drive.
+            </p>
+            <button type="button" className={cx(btn('primary', 'md'), 'mt-3 w-full')} onClick={() => void backUpNow()}>
+              <Download className="size-5" aria-hidden />
+              Export backup
+            </button>
+          </section>
+        )}
+
+        {!settings.installHintDismissed && (
+          <InstallHint onDismiss={() => updateSettings({ installHintDismissed: true })} />
         )}
 
         {totalWorkouts === 0 && (
