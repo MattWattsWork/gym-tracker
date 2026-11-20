@@ -22,3 +22,18 @@ const displayFormat = new Intl.DateTimeFormat('en-GB', {
 export function formatDate(iso: string): string {
   return displayFormat.format(parseISODate(iso)).replace(',', '')
 }
+
+/** "Today", "Yesterday", or the full date. */
+export function dayLabel(iso: string, todayIso: string = todayISO()): string {
+  if (iso === todayIso) return 'Today'
+  const today = parseISODate(todayIso)
+  const yesterday = todayISO(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1))
+  return iso === yesterday ? 'Yesterday' : formatDate(iso)
+}
+
+const monthFormat = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' })
+
+/** "2026-11" to "November 2026" */
+export function formatMonth(yearMonth: string): string {
+  return monthFormat.format(parseISODate(`${yearMonth}-01`))
+}
