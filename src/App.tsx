@@ -1,13 +1,15 @@
-import { Component, useEffect, type ReactNode } from 'react'
+import { Component, Suspense, lazy, useEffect, type ReactNode } from 'react'
 import { HashRouter, Route, Routes, useLocation } from 'react-router'
 import { BottomNav } from './components/BottomNav'
 import { ToastProvider } from './components/Toast'
-import ExerciseProgressPage from './pages/ExerciseProgressPage'
 import ExercisesPage from './pages/ExercisesPage'
 import HistoryPage from './pages/HistoryPage'
 import HomePage from './pages/HomePage'
-import ProgressPage from './pages/ProgressPage'
 import SettingsPage from './pages/SettingsPage'
+
+// The chart library is large, so the progress pages load only when first opened.
+const ProgressPage = lazy(() => import('./pages/ProgressPage'))
+const ExerciseProgressPage = lazy(() => import('./pages/ExerciseProgressPage'))
 import WorkoutPage from './pages/WorkoutPage'
 import { btn } from './ui'
 
@@ -50,16 +52,18 @@ export default function App() {
         <ToastProvider>
           <ScrollToTop />
           <main className="mx-auto min-h-dvh max-w-lg px-4 pb-[calc(6rem+env(safe-area-inset-bottom))]">
-            <Routes>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/workout/:id" element={<WorkoutPage />} />
-              <Route path="/history" element={<HistoryPage />} />
-              <Route path="/progress" element={<ProgressPage />} />
-              <Route path="/progress/:id" element={<ExerciseProgressPage />} />
-              <Route path="/exercises" element={<ExercisesPage />} />
-              <Route path="/settings" element={<SettingsPage />} />
-              <Route path="*" element={<HomePage />} />
-            </Routes>
+            <Suspense fallback={null}>
+              <Routes>
+                <Route path="/" element={<HomePage />} />
+                <Route path="/workout/:id" element={<WorkoutPage />} />
+                <Route path="/history" element={<HistoryPage />} />
+                <Route path="/progress" element={<ProgressPage />} />
+                <Route path="/progress/:id" element={<ExerciseProgressPage />} />
+                <Route path="/exercises" element={<ExercisesPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
+                <Route path="*" element={<HomePage />} />
+              </Routes>
+            </Suspense>
           </main>
           <BottomNav />
         </ToastProvider>

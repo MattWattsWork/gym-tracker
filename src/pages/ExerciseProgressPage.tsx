@@ -86,10 +86,10 @@ export default function ExerciseProgressPage() {
             {series.length === 1 && (
               <p className={cx('mt-2 text-sm', muted)}>Log this exercise again to see a trend.</p>
             )}
-            {points.some((p) => p.best) && (
+            {points.length > 1 && (
               <p className={cx('mt-2 flex items-center gap-2 text-xs', muted)}>
                 <span className="inline-block size-3 rounded-full bg-amber-600 ring-2 ring-white dark:ring-zinc-900" />
-                Larger orange dots mark a new best
+                Larger orange dot marks your best. Tap the chart for details.
               </p>
             )}
             <button
@@ -117,7 +117,9 @@ export default function ExerciseProgressPage() {
                         {shown === 'top'
                           ? `${kgToDisplay(p.topSet.weightKg, unit)} ${unit} × ${p.topSet.reps}`
                           : formatMetric(p.value, shown, unit)}
-                        {p.best && <span className="ml-1 font-semibold text-amber-700 dark:text-amber-400">best</span>}
+                        {p.best && (
+                          <span className="ml-1 font-semibold text-amber-700 dark:text-amber-400">new best</span>
+                        )}
                       </td>
                     </tr>
                   ))}

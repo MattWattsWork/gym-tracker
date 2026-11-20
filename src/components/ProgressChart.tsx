@@ -26,6 +26,8 @@ export function ProgressChart({ points, metric, unit }: ProgressChartProps) {
   const last = points.at(-1)?.time ?? 0
   const pad = Math.max(DAY, (last - first) * 0.03)
   const showPlainDots = points.length <= MAX_PLAIN_DOTS
+  // Only the all-time best gets the orange marker; marking every new best gets noisy fast.
+  const recordIndex = points.reduce((best, p, i) => (p.value > points[best].value ? i : best), 0)
 
   return (
     <div className="h-60 w-full select-none" role="img" aria-label="Progress chart. Use Show as table for the values.">
@@ -76,9 +78,10 @@ export function ProgressChart({ points, metric, unit }: ProgressChartProps) {
             stroke={colors.line}
             strokeWidth={2}
             isAnimationActive={false}
-            dot={(props: { cx?: number; cy?: number; index: number; payload: ChartPoint }) => {
-              const { cx: x, cy: y, index, payload } = props
-              if (x === undefined || y === undefined || (!payload.best && !showPlainDots)) {
+            dot={(props: { cx?: number; cy?: number; index: number }) => {
+              const { cx: x, cy: y, index } = props
+              const record = index === recordIndex && points.length > 1
+              if (x === undefined || y === undefined || (!record && !showPlainDots)) {
                 return <g key={`dot-${index}`} />
               }
               return (
@@ -86,10 +89,10 @@ export function ProgressChart({ points, metric, unit }: ProgressChartProps) {
                   key={`dot-${index}`}
                   cx={x}
                   cy={y}
-                  r={payload.best ? 6 : 4}
-                  fill={payload.best ? colors.best : colors.line}
+                  r={record ? 6 : 4}
+                  fill={record ? colors.best : colors.line}
                   stroke={colors.surface}
-                  strokeWidth={payload.best ? 2 : 1}
+                  strokeWidth={record ? 2 : 1}
                 />
               )
             }}
