@@ -44,8 +44,7 @@ IDs are Dexie auto-increment integers.
 - Prefill for set N of an exercise:
   1. set N of the last earlier session of that exercise, if it exists;
   2. otherwise the last set already logged in this workout for that exercise;
-  3. otherwise the last set of the last earlier session;
-  4. otherwise empty.
+  3. otherwise empty.
   "Last earlier session" = the workout with the greatest (date, id) strictly before the current workout's (date, id).
 - "Repeat last set" immediately adds a copy of the last set logged in this workout for that exercise.
 - Week starts Monday. "This month" = calendar month.
