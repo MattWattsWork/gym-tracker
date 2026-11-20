@@ -31,7 +31,14 @@ export function dayLabel(iso: string, todayIso: string = todayISO()): string {
   return iso === yesterday ? 'Yesterday' : formatDate(iso)
 }
 
-const monthFormat = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' })
+const shortFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' })
+
+/** "13 Nov" */
+export function formatShortDate(isoOrTime: string | number): string {
+  return shortFormat.format(typeof isoOrTime === 'number' ? new Date(isoOrTime) : parseISODate(isoOrTime))
+}
+
+const monthFormat =new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' })
 
 /** "2026-11" to "November 2026" */
 export function formatMonth(yearMonth: string): string {

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Exercise, WorkoutSet } from '../db/db'
 import { removeExerciseFromWorkout } from '../db/repo'
 import { totalVolume } from '../lib/calc'
+import type { PrKind } from '../lib/prs'
 import { formatVolume, type WeightUnit } from '../lib/units'
 import { card, cx, iconBtn, muted, plural } from '../ui'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -19,9 +20,11 @@ interface ExerciseCardProps {
   focus?: boolean
   /** False shows a read-only view: no entry row, no remove button. */
   editing: boolean
+  /** PR kinds by set id. */
+  prs: ReadonlyMap<number, PrKind[]>
 }
 
-export function ExerciseCard({ workoutId, exercise, sets, unit, focus, editing }: ExerciseCardProps) {
+export function ExerciseCard({ workoutId, exercise, sets, unit, focus, editing, prs }: ExerciseCardProps) {
   const toast = useToast()
   const [confirmRemove, setConfirmRemove] = useState(false)
   const ref = useRef<HTMLElement>(null)
@@ -69,7 +72,7 @@ export function ExerciseCard({ workoutId, exercise, sets, unit, focus, editing }
       {sets.length > 0 && (
         <ul className="mt-2 space-y-0.5">
           {sets.map((set) => (
-            <SetRow key={set.id} set={set} unit={unit} editable={editing} />
+            <SetRow key={set.id} set={set} unit={unit} editable={editing} prKinds={prs.get(set.id)} />
           ))}
         </ul>
       )}

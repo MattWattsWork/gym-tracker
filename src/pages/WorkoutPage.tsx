@@ -8,7 +8,7 @@ import { ExercisePicker } from '../components/ExercisePicker'
 import { PageHeader } from '../components/PageHeader'
 import { useToast } from '../components/Toast'
 import { db, type Exercise, type WorkoutSet } from '../db/db'
-import { addExerciseToWorkout, deleteWorkout, updateWorkout } from '../db/repo'
+import { addExerciseToWorkout, deleteWorkout, getPrMap, updateWorkout } from '../db/repo'
 import { formatDate, todayISO } from '../lib/dates'
 import { useSettings } from '../settings'
 import { btn, card, cx, fieldLabel, muted, plural, textInput } from '../ui'
@@ -21,7 +21,8 @@ async function loadWorkout(id: number) {
     db.workoutExercises.where('workoutId').equals(id).sortBy('position'),
     db.sets.where('workoutId').equals(id).toArray(),
   ])
-  const exercises = await db.exercises.bulkGet(links.map((link) => link.exerciseId))
+  const exerciseIds = links.map((link) => link.exerciseId)
+  const [exercises, prs] = await Promise.all([db.exercises.bulkGet(exerciseIds), getPrMap(exerciseIds)])
   const items: Array<{ exercise: Exercise; sets: WorkoutSet[] }> = []
   for (const exercise of exercises) {
     if (!exercise) continue
@@ -30,7 +31,7 @@ async function loadWorkout(id: number) {
       sets: sets.filter((s) => s.exerciseId === exercise.id).sort((a, b) => a.setNumber - b.setNumber),
     })
   }
-  return { workout, items }
+  return { workout, items, prs }
 }
 
 export default function WorkoutPage() {
@@ -67,7 +68,7 @@ export default function WorkoutPage() {
     )
   }
 
-  const { workout, items } = data
+  const { workout, items, prs } = data
   const editing = editingChoice ?? workout.date === todayISO()
   const setCount = items.reduce((n, item) => n + item.sets.length, 0)
 
@@ -146,6 +147,7 @@ export default function WorkoutPage() {
             unit={unit}
             focus={focusExerciseId === exercise.id}
             editing={editing}
+            prs={prs}
           />
         ))}
 

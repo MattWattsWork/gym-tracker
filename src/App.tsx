@@ -2,10 +2,12 @@ import { Component, useEffect, type ReactNode } from 'react'
 import { HashRouter, Route, Routes, useLocation } from 'react-router'
 import { BottomNav } from './components/BottomNav'
 import { ToastProvider } from './components/Toast'
-import { ProgressPage, SettingsPage } from './pages/ComingSoon'
+import ExerciseProgressPage from './pages/ExerciseProgressPage'
 import ExercisesPage from './pages/ExercisesPage'
 import HistoryPage from './pages/HistoryPage'
 import HomePage from './pages/HomePage'
+import ProgressPage from './pages/ProgressPage'
+import SettingsPage from './pages/SettingsPage'
 import WorkoutPage from './pages/WorkoutPage'
 import { btn } from './ui'
 
@@ -53,6 +55,7 @@ export default function App() {
               <Route path="/workout/:id" element={<WorkoutPage />} />
               <Route path="/history" element={<HistoryPage />} />
               <Route path="/progress" element={<ProgressPage />} />
+              <Route path="/progress/:id" element={<ExerciseProgressPage />} />
               <Route path="/exercises" element={<ExercisesPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="*" element={<HomePage />} />

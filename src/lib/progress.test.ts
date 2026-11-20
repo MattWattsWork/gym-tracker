@@ -1,5 +1,62 @@
 import { describe, expect, it } from 'vitest'
-import { sessionSeries } from './progress'
+import { chartPoints, exerciseOverview, sessionSeries } from './progress'
+
+describe('chartPoints', () => {
+  const series = sessionSeries([
+    { id: 1, workoutId: 1, date: '2026-11-01', setNumber: 1, weightKg: 60, reps: 8 },
+    { id: 2, workoutId: 1, date: '2026-11-01', setNumber: 2, weightKg: 65, reps: 5 },
+    { id: 3, workoutId: 2, date: '2026-11-03', setNumber: 1, weightKg: 62.5, reps: 8 },
+    { id: 4, workoutId: 3, date: '2026-11-05', setNumber: 1, weightKg: 70, reps: 3 },
+  ])
+
+  it('plots the top set and marks sessions that beat every earlier one', () => {
+    const points = chartPoints(series, 'top', 'kg')
+    expect(points.map((p) => [p.value, p.best])).toEqual([
+      [65, false],
+      [62.5, false],
+      [70, true],
+    ])
+    expect(points[0].time).toBe(new Date(2026, 10, 1).getTime())
+  })
+
+  it('plots estimated 1RM to one decimal', () => {
+    expect(chartPoints(series, 'e1rm', 'kg').map((p) => [p.value, p.best])).toEqual([
+      [76, false],
+      [79.2, true],
+      [77, false],
+    ])
+  })
+
+  it('plots volume as whole numbers and converts units', () => {
+    expect(chartPoints(series, 'volume', 'kg').map((p) => p.value)).toEqual([805, 500, 210])
+    expect(chartPoints(series, 'top', 'lb').at(-1)!.value).toBe(154.3)
+  })
+})
+
+describe('exerciseOverview', () => {
+  it('lists exercises with sets, most recently trained first', () => {
+    const overview = exerciseOverview({
+      exercises: [
+        { id: 1, name: 'Bench Press', muscleGroup: 'Chest' },
+        { id: 2, name: 'Pull-up' },
+        { id: 3, name: 'Never Done' },
+      ],
+      workouts: [
+        { id: 10, date: '2026-11-01' },
+        { id: 11, date: '2026-11-08' },
+      ],
+      sets: [
+        { workoutId: 10, exerciseId: 1, weightKg: 60, reps: 10 },
+        { workoutId: 11, exerciseId: 1, weightKg: 70, reps: 3 },
+        { workoutId: 10, exerciseId: 2, weightKg: 0, reps: 8 },
+      ],
+    })
+    expect(overview).toEqual([
+      { id: 1, name: 'Bench Press', muscleGroup: 'Chest', sessions: 2, lastDate: '2026-11-08', bestE1rm: 80 },
+      { id: 2, name: 'Pull-up', sessions: 1, lastDate: '2026-11-01', bestE1rm: 0 },
+    ])
+  })
+})
 
 const set = (workoutId: number, date: string, setNumber: number, weightKg: number, reps: number) => ({
   id: workoutId * 10 + setNumber,

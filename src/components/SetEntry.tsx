@@ -1,9 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Plus, Repeat } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import type { WorkoutSet } from '../db/db'
-import { addSet, getPrefill, repeatLastSet } from '../db/repo'
+import { db, type WorkoutSet } from '../db/db'
+import { addSet, getPrefill, getSetPrs, repeatLastSet } from '../db/repo'
 import { parseReps, parseWeight } from '../lib/parse'
+import { describePr } from '../lib/prs'
 import { displayToKg, kgToDisplay, weightStep, type WeightUnit } from '../lib/units'
 import { btn } from '../ui'
 import { NumberField } from './NumberField'
@@ -36,11 +37,18 @@ export function SetEntry({ workoutId, exerciseId, lastSet, unit }: SetEntryProps
     setError(null)
   }, [suggestedWeight, suggestedReps])
 
-  async function save(action: () => Promise<unknown>) {
+  /** Celebrates the new set if it is a personal record. */
+  async function announcePrs(setId: number) {
+    const [kinds, set] = await Promise.all([getSetPrs(setId), db.sets.get(setId)])
+    if (set && kinds.length > 0) toast(`New PR! ${describePr(kinds[0], set, unit)}`, 'highlight')
+  }
+
+  async function save(action: () => Promise<number | undefined>) {
     setBusy(true)
     try {
-      await action()
+      const setId = await action()
       ;(document.activeElement as HTMLElement | null)?.blur()
+      if (setId !== undefined) await announcePrs(setId)
     } catch {
       toast('Could not save that set. Please try again.', 'error')
     } finally {
