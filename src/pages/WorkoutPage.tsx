@@ -151,7 +151,11 @@ export default function WorkoutPage() {
       <ConfirmDialog
         open={confirmDelete}
         title="Delete this workout?"
-        message={`${formatDate(workout.date)} and all ${setCount} ${setCount === 1 ? 'set' : 'sets'} in it will be deleted. This can't be undone.`}
+        message={
+          setCount > 0
+            ? `${formatDate(workout.date)} and its ${setCount} ${setCount === 1 ? 'set' : 'sets'} will be deleted. This can't be undone.`
+            : `The empty workout on ${formatDate(workout.date)} will be deleted.`
+        }
         confirmLabel="Delete"
         destructive
         onConfirm={() => void remove()}

@@ -37,19 +37,20 @@ export async function deleteWorkout(id: number): Promise<void> {
 
 const tidyName = (name: string) => name.trim().replace(/\s+/g, ' ')
 
-async function nameTaken(name: string, exceptId?: number): Promise<boolean> {
+/** Throws if another exercise already has this name (ignoring case), naming the existing one. */
+async function assertNameFree(name: string, exceptId?: number): Promise<void> {
   const key = name.toLowerCase()
   const match = await db.exercises
     .filter((e) => e.id !== exceptId && e.name.toLowerCase() === key)
     .first()
-  return match !== undefined
+  if (match) throw new DuplicateExerciseError(match.name)
 }
 
 export async function createExercise(name: string, muscleGroup?: string): Promise<number> {
   const clean = tidyName(name)
   if (!clean) throw new Error('Give the exercise a name.')
   return db.transaction('rw', db.exercises, async () => {
-    if (await nameTaken(clean)) throw new DuplicateExerciseError(clean)
+    await assertNameFree(clean)
     return db.exercises.add({
       name: clean,
       ...(muscleGroup ? { muscleGroup } : {}),
@@ -67,7 +68,7 @@ export async function updateExercise(
     if (changes.name !== undefined) {
       const clean = tidyName(changes.name)
       if (!clean) throw new Error('Give the exercise a name.')
-      if (await nameTaken(clean, id)) throw new DuplicateExerciseError(clean)
+      await assertNameFree(clean, id)
       update.name = clean
     }
     // An empty muscle group removes the field.

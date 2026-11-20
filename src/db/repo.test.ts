@@ -46,8 +46,10 @@ describe('exercises', () => {
     expect(created).toMatchObject({ name: 'Zercher Squat', muscleGroup: 'Legs' })
   })
 
-  it('rejects a duplicate name regardless of case and spacing', async () => {
-    await expect(createExercise('  bench   press ')).rejects.toBeInstanceOf(DuplicateExerciseError)
+  it('rejects a duplicate name regardless of case and spacing, naming the saved one', async () => {
+    const attempt = createExercise('  bench   press ')
+    await expect(attempt).rejects.toBeInstanceOf(DuplicateExerciseError)
+    await expect(attempt).rejects.toThrow('"Bench Press"')
   })
 
   it('rejects renaming onto another exercise but allows re-casing itself', async () => {
