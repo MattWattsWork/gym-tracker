@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { displayToKg, formatWeight, kgToDisplay, weightStep } from './units'
+import { displayToKg, formatVolume, formatWeight, kgToDisplay, weightStep } from './units'
+
+describe('formatVolume', () => {
+  it('rounds to a whole number with thousands separators', () => {
+    expect(formatVolume(1440, 'kg')).toBe('1,440 kg')
+    expect(formatVolume(1000, 'lb')).toBe('2,205 lb')
+  })
+})
 
 describe('kgToDisplay', () => {
   it('keeps kg, rounded to 2 decimals', () => {

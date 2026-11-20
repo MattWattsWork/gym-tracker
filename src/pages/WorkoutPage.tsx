@@ -1,0 +1,184 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { Plus, Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { ConfirmDialog } from '../components/ConfirmDialog'
+import { ExerciseCard } from '../components/ExerciseCard'
+import { ExercisePicker } from '../components/ExercisePicker'
+import { PageHeader } from '../components/PageHeader'
+import { useToast } from '../components/Toast'
+import { db, type Exercise, type WorkoutSet } from '../db/db'
+import { addExerciseToWorkout, deleteWorkout, updateWorkout } from '../db/repo'
+import { formatDate } from '../lib/dates'
+import { useSettings } from '../settings'
+import { btn, card, cx, fieldLabel, muted, textInput } from '../ui'
+
+async function loadWorkout(id: number) {
+  if (!Number.isInteger(id)) return null
+  const workout = await db.workouts.get(id)
+  if (!workout) return null
+  const [links, sets] = await Promise.all([
+    db.workoutExercises.where('workoutId').equals(id).sortBy('position'),
+    db.sets.where('workoutId').equals(id).toArray(),
+  ])
+  const exercises = await db.exercises.bulkGet(links.map((link) => link.exerciseId))
+  const items: Array<{ exercise: Exercise; sets: WorkoutSet[] }> = []
+  for (const exercise of exercises) {
+    if (!exercise) continue
+    items.push({
+      exercise,
+      sets: sets.filter((s) => s.exerciseId === exercise.id).sort((a, b) => a.setNumber - b.setNumber),
+    })
+  }
+  return { workout, items }
+}
+
+export default function WorkoutPage() {
+  const id = Number(useParams().id)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const toast = useToast()
+  const { unit } = useSettings()
+  const data = useLiveQuery(() => loadWorkout(id), [id])
+
+  const isNew = (location.state as { isNew?: boolean } | null)?.isNew === true
+  const [pickerOpen, setPickerOpen] = useState(isNew)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [focusExerciseId, setFocusExerciseId] = useState<number | null>(null)
+
+  // Open the picker once for a new workout, not again when navigating back to it.
+  useEffect(() => {
+    if (isNew) navigate(location.pathname, { replace: true, state: null })
+  }, [isNew, navigate, location.pathname])
+
+  if (data === undefined) return <PageHeader back title="Workout" />
+
+  if (data === null) {
+    return (
+      <>
+        <PageHeader back title="Workout" />
+        <p className={muted}>This workout no longer exists.</p>
+        <Link to="/" className={cx(btn('secondary'), 'mt-4 w-full')}>
+          Go home
+        </Link>
+      </>
+    )
+  }
+
+  const { workout, items } = data
+  const setCount = items.reduce((n, item) => n + item.sets.length, 0)
+
+  async function pick(exerciseId: number) {
+    setPickerOpen(false)
+    try {
+      await addExerciseToWorkout(id, exerciseId)
+      setFocusExerciseId(exerciseId)
+    } catch {
+      toast('Could not add the exercise.', 'error')
+    }
+  }
+
+  async function remove() {
+    setConfirmDelete(false)
+    navigate('/', { replace: true })
+    try {
+      await deleteWorkout(id)
+      toast('Workout deleted')
+    } catch {
+      toast('Could not delete the workout.', 'error')
+    }
+  }
+
+  return (
+    <>
+      <PageHeader
+        back
+        title={formatDate(workout.date)}
+        subtitle={`${items.length} ${items.length === 1 ? 'exercise' : 'exercises'} · ${setCount} ${setCount === 1 ? 'set' : 'sets'}`}
+      />
+
+      <div className="space-y-4">
+        <div className={cx(card, 'space-y-3')}>
+          <label className="block">
+            <span className={fieldLabel}>Date</span>
+            <input
+              type="date"
+              value={workout.date}
+              onChange={(e) => e.target.value && void updateWorkout(id, { date: e.target.value })}
+              className={cx(textInput, 'mt-1')}
+            />
+          </label>
+          <NotesField key={workout.id} workoutId={workout.id} notes={workout.notes} />
+        </div>
+
+        {items.map(({ exercise, sets }) => (
+          <ExerciseCard
+            key={exercise.id}
+            workoutId={id}
+            exercise={exercise}
+            sets={sets}
+            unit={unit}
+            focus={focusExerciseId === exercise.id}
+          />
+        ))}
+
+        {items.length === 0 && (
+          <p className={cx('px-1 text-center', muted)}>Add your first exercise to start logging sets.</p>
+        )}
+
+        <button type="button" className={cx(btn('secondary'), 'w-full')} onClick={() => setPickerOpen(true)}>
+          <Plus className="size-5" aria-hidden />
+          Add exercise
+        </button>
+
+        <button
+          type="button"
+          className={cx(btn('ghostDanger', 'md'), 'w-full')}
+          onClick={() => setConfirmDelete(true)}
+        >
+          <Trash2 className="size-5" aria-hidden />
+          Delete workout
+        </button>
+      </div>
+
+      <ExercisePicker
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        onPick={(exerciseId) => void pick(exerciseId)}
+        selectedIds={new Set(items.map((item) => item.exercise.id))}
+      />
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete this workout?"
+        message={`${formatDate(workout.date)} and all ${setCount} ${setCount === 1 ? 'set' : 'sets'} in it will be deleted. This can't be undone.`}
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => void remove()}
+        onCancel={() => setConfirmDelete(false)}
+      />
+    </>
+  )
+}
+
+/** Notes are saved when the field loses focus. */
+function NotesField({ workoutId, notes }: { workoutId: number; notes?: string }) {
+  const [value, setValue] = useState(notes ?? '')
+
+  return (
+    <label className="block">
+      <span className={fieldLabel}>Notes (optional)</span>
+      <textarea
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={() => {
+          const trimmed = value.trim()
+          if (trimmed !== (notes ?? '')) void updateWorkout(workoutId, { notes: trimmed || undefined })
+        }}
+        rows={2}
+        placeholder="How did it go?"
+        className={cx(textInput, 'mt-1 h-auto min-h-12 py-3')}
+      />
+    </label>
+  )
+}

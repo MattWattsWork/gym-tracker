@@ -1,15 +1,4 @@
-export const MUSCLE_GROUPS = [
-  'Chest',
-  'Back',
-  'Legs',
-  'Shoulders',
-  'Arms',
-  'Core',
-  'Full body',
-  'Other',
-] as const
-
-export type MuscleGroup = (typeof MUSCLE_GROUPS)[number]
+import type { MuscleGroup } from '../lib/exercises'
 
 /** Added once, when the database is first created. All can be edited or deleted. */
 export const STARTER_EXERCISES: ReadonlyArray<{ name: string; muscleGroup: MuscleGroup }> = [

@@ -21,6 +21,11 @@ export function formatWeight(kg: number, unit: WeightUnit): string {
   return `${kgToDisplay(kg, unit)} ${unit}`
 }
 
+/** Total volume as a whole number with separators, e.g. "1,440 kg". */
+export function formatVolume(kg: number, unit: WeightUnit): string {
+  return `${Math.round(kgToDisplay(kg, unit)).toLocaleString('en-GB')} ${unit}`
+}
+
 /** Amount the − / + buttons change the weight by. */
 export function weightStep(unit: WeightUnit): number {
   return unit === 'kg' ? 2.5 : 5
