@@ -1,0 +1,63 @@
+import Dexie, { type EntityTable } from 'dexie'
+import { STARTER_EXERCISES } from './starterExercises'
+
+export interface Exercise {
+  id: number
+  name: string
+  muscleGroup?: string
+  createdAt: string
+}
+
+export interface Workout {
+  id: number
+  /** Local calendar date, YYYY-MM-DD. */
+  date: string
+  notes?: string
+  /** Demo data, removable with "Clear sample data". */
+  isSample?: boolean
+  createdAt: string
+}
+
+/** Which exercises are in a workout, and in what order. */
+export interface WorkoutExercise {
+  id: number
+  workoutId: number
+  exerciseId: number
+  position: number
+}
+
+export interface WorkoutSet {
+  id: number
+  workoutId: number
+  exerciseId: number
+  /** 1..n within one workout + exercise. */
+  setNumber: number
+  /** Always kilograms; the lb setting only changes display. */
+  weightKg: number
+  reps: number
+  createdAt: string
+}
+
+export class GymDatabase extends Dexie {
+  exercises!: EntityTable<Exercise, 'id'>
+  workouts!: EntityTable<Workout, 'id'>
+  workoutExercises!: EntityTable<WorkoutExercise, 'id'>
+  sets!: EntityTable<WorkoutSet, 'id'>
+
+  constructor(name = 'gym-tracker') {
+    super(name)
+    this.version(1).stores({
+      exercises: '++id, name',
+      workouts: '++id, date',
+      workoutExercises: '++id, workoutId, exerciseId, [workoutId+exerciseId]',
+      sets: '++id, workoutId, exerciseId, [workoutId+exerciseId]',
+    })
+    // Runs once, when the database is first created on this device.
+    this.on('populate', (tx) => {
+      const createdAt = new Date().toISOString()
+      tx.table('exercises').bulkAdd(STARTER_EXERCISES.map((e) => ({ ...e, createdAt })))
+    })
+  }
+}
+
+export const db = new GymDatabase()
