@@ -4,7 +4,7 @@ import type { Exercise, WorkoutSet } from '../db/db'
 import { removeExerciseFromWorkout } from '../db/repo'
 import { totalVolume } from '../lib/calc'
 import { formatVolume, type WeightUnit } from '../lib/units'
-import { card, cx, iconBtn, muted } from '../ui'
+import { card, cx, iconBtn, muted, plural } from '../ui'
 import { ConfirmDialog } from './ConfirmDialog'
 import { SetEntry } from './SetEntry'
 import { SetRow } from './SetRow'
@@ -17,11 +17,11 @@ interface ExerciseCardProps {
   unit: WeightUnit
   /** Scroll this card into view (used right after it is added). */
   focus?: boolean
+  /** False shows a read-only view: no entry row, no remove button. */
+  editing: boolean
 }
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
-
-export function ExerciseCard({ workoutId, exercise, sets, unit, focus }: ExerciseCardProps) {
+export function ExerciseCard({ workoutId, exercise, sets, unit, focus, editing }: ExerciseCardProps) {
   const toast = useToast()
   const [confirmRemove, setConfirmRemove] = useState(false)
   const ref = useRef<HTMLElement>(null)
@@ -54,25 +54,29 @@ export function ExerciseCard({ workoutId, exercise, sets, unit, focus }: Exercis
           <h2 className="truncate text-lg font-bold">{exercise.name}</h2>
           <p className={cx('text-sm', muted)}>{details.join(' · ')}</p>
         </div>
-        <button
-          type="button"
-          className={cx(iconBtn, '-mr-2 -mt-2')}
-          onClick={() => setConfirmRemove(true)}
-          aria-label={`Remove ${exercise.name} from this workout`}
-        >
-          <Trash2 className="size-5" />
-        </button>
+        {editing && (
+          <button
+            type="button"
+            className={cx(iconBtn, '-mr-2 -mt-2')}
+            onClick={() => setConfirmRemove(true)}
+            aria-label={`Remove ${exercise.name} from this workout`}
+          >
+            <Trash2 className="size-5" />
+          </button>
+        )}
       </div>
 
       {sets.length > 0 && (
         <ul className="mt-2 space-y-0.5">
           {sets.map((set) => (
-            <SetRow key={set.id} set={set} unit={unit} />
+            <SetRow key={set.id} set={set} unit={unit} editable={editing} />
           ))}
         </ul>
       )}
 
-      <SetEntry workoutId={workoutId} exerciseId={exercise.id} lastSet={sets.at(-1)} unit={unit} />
+      {editing && (
+        <SetEntry workoutId={workoutId} exerciseId={exercise.id} lastSet={sets.at(-1)} unit={unit} />
+      )}
 
       <ConfirmDialog
         open={confirmRemove}

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { MUSCLE_GROUPS, isStandardGroup } from '../lib/exercises'
-import { btn, cx, fieldLabel, textInput } from '../ui'
+import { btn, chip, cx, fieldLabel, textInput } from '../ui'
 
 interface ExerciseFormProps {
   initialName?: string
@@ -68,12 +68,7 @@ export function ExerciseForm({
                 type="button"
                 aria-pressed={selected}
                 onClick={() => setGroup(selected ? '' : g)}
-                className={cx(
-                  'h-11 rounded-full px-4 text-sm font-medium ring-1',
-                  selected
-                    ? 'bg-emerald-600 text-white ring-emerald-600 dark:bg-emerald-500 dark:text-zinc-950 dark:ring-emerald-500'
-                    : 'bg-white text-zinc-700 ring-zinc-300 dark:bg-zinc-950 dark:text-zinc-200 dark:ring-zinc-700',
-                )}
+                className={chip(selected)}
               >
                 {g}
               </button>

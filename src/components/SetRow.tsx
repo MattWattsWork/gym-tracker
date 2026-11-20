@@ -12,8 +12,15 @@ export function weightText(weightKg: number, unit: WeightUnit): string {
   return weightKg === 0 ? 'Bodyweight' : formatWeight(weightKg, unit)
 }
 
+interface SetRowProps {
+  set: WorkoutSet
+  unit: WeightUnit
+  /** When false the row is plain text (read view). */
+  editable?: boolean
+}
+
 /** One logged set. Tap to edit or delete it. */
-export function SetRow({ set, unit }: { set: WorkoutSet; unit: WeightUnit }) {
+export function SetRow({ set, unit, editable = true }: SetRowProps) {
   const toast = useToast()
   const [editing, setEditing] = useState(false)
   const [weight, setWeight] = useState('')
@@ -55,27 +62,36 @@ export function SetRow({ set, unit }: { set: WorkoutSet; unit: WeightUnit }) {
     }
   }
 
-  if (!editing) {
+  if (!editing || !editable) {
     const estimate = estimateOneRepMax(set.weightKg, set.reps)
+    const content = (
+      <>
+        <span className="w-5 text-sm font-semibold tabular-nums text-zinc-400">{set.setNumber}</span>
+        <span className="flex-1 text-lg font-semibold tabular-nums">
+          {weightText(set.weightKg, unit)} <span className="text-zinc-400">×</span> {set.reps}
+        </span>
+        {estimate > 0 && (
+          <span className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+            e1RM {Math.round(kgToDisplay(estimate, unit))}
+          </span>
+        )}
+        {editable && <Pencil className="size-4 text-zinc-400" aria-hidden />}
+      </>
+    )
     return (
       <li>
-        <button
-          type="button"
-          onClick={startEditing}
-          className="flex min-h-12 w-full items-center gap-3 rounded-lg px-2 text-left active:bg-zinc-100 dark:active:bg-zinc-800"
-          aria-label={`Edit set ${set.setNumber}: ${weightText(set.weightKg, unit)} × ${set.reps}`}
-        >
-          <span className="w-5 text-sm font-semibold tabular-nums text-zinc-400">{set.setNumber}</span>
-          <span className="flex-1 text-lg font-semibold tabular-nums">
-            {weightText(set.weightKg, unit)} <span className="text-zinc-400">×</span> {set.reps}
-          </span>
-          {estimate > 0 && (
-            <span className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
-              e1RM {Math.round(kgToDisplay(estimate, unit))}
-            </span>
-          )}
-          <Pencil className="size-4 text-zinc-400" aria-hidden />
-        </button>
+        {editable ? (
+          <button
+            type="button"
+            onClick={startEditing}
+            className="flex min-h-12 w-full items-center gap-3 rounded-lg px-2 text-left active:bg-zinc-100 dark:active:bg-zinc-800"
+            aria-label={`Edit set ${set.setNumber}: ${weightText(set.weightKg, unit)} × ${set.reps}`}
+          >
+            {content}
+          </button>
+        ) : (
+          <div className="flex min-h-11 items-center gap-3 px-2">{content}</div>
+        )}
       </li>
     )
   }

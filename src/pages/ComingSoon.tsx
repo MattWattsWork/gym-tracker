@@ -14,10 +14,6 @@ function ComingSoon({ title, stage, what }: { title: string; stage: string; what
   )
 }
 
-export const HistoryPage = () => (
-  <ComingSoon title="History" stage="b" what="Past workouts, newest first, with search by exercise." />
-)
-
 export const ProgressPage = () => (
   <ComingSoon
     title="Progress"

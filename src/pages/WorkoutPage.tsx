@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Plus, Trash2 } from 'lucide-react'
+import { Check, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -9,9 +9,9 @@ import { PageHeader } from '../components/PageHeader'
 import { useToast } from '../components/Toast'
 import { db, type Exercise, type WorkoutSet } from '../db/db'
 import { addExerciseToWorkout, deleteWorkout, updateWorkout } from '../db/repo'
-import { formatDate } from '../lib/dates'
+import { formatDate, todayISO } from '../lib/dates'
 import { useSettings } from '../settings'
-import { btn, card, cx, fieldLabel, muted, textInput } from '../ui'
+import { btn, card, cx, fieldLabel, muted, plural, textInput } from '../ui'
 
 async function loadWorkout(id: number) {
   if (!Number.isInteger(id)) return null
@@ -45,6 +45,8 @@ export default function WorkoutPage() {
   const [pickerOpen, setPickerOpen] = useState(isNew)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [focusExerciseId, setFocusExerciseId] = useState<number | null>(null)
+  // null = automatic: today's workouts open ready for logging, older ones open read-only.
+  const [editingChoice, setEditingChoice] = useState<boolean | null>(isNew ? true : null)
 
   // Open the picker once for a new workout, not again when navigating back to it.
   useEffect(() => {
@@ -66,6 +68,7 @@ export default function WorkoutPage() {
   }
 
   const { workout, items } = data
+  const editing = editingChoice ?? workout.date === todayISO()
   const setCount = items.reduce((n, item) => n + item.sets.length, 0)
 
   async function pick(exerciseId: number) {
@@ -94,22 +97,45 @@ export default function WorkoutPage() {
       <PageHeader
         back
         title={formatDate(workout.date)}
-        subtitle={`${items.length} ${items.length === 1 ? 'exercise' : 'exercises'} · ${setCount} ${setCount === 1 ? 'set' : 'sets'}`}
+        subtitle={`${plural(items.length, 'exercise')} · ${plural(setCount, 'set')}`}
+        actions={
+          <button
+            type="button"
+            className={btn(editing ? 'primary' : 'secondary', 'md')}
+            onClick={() => setEditingChoice(!editing)}
+          >
+            {editing ? <Check className="size-5" aria-hidden /> : <Pencil className="size-5" aria-hidden />}
+            {editing ? 'Done' : 'Edit'}
+          </button>
+        }
       />
 
       <div className="space-y-4">
-        <div className={cx(card, 'space-y-3')}>
-          <label className="block">
-            <span className={fieldLabel}>Date</span>
-            <input
-              type="date"
-              value={workout.date}
-              onChange={(e) => e.target.value && void updateWorkout(id, { date: e.target.value })}
-              className={cx(textInput, 'mt-1')}
-            />
-          </label>
-          <NotesField key={workout.id} workoutId={workout.id} notes={workout.notes} />
-        </div>
+        {editing ? (
+          <div className={cx(card, 'space-y-3')}>
+            <label className="block">
+              <span className={fieldLabel}>Date</span>
+              <input
+                type="date"
+                value={workout.date}
+                onChange={(e) => {
+                  if (!e.target.value) return
+                  setEditingChoice(true)
+                  void updateWorkout(id, { date: e.target.value })
+                }}
+                className={cx(textInput, 'mt-1')}
+              />
+            </label>
+            <NotesField key={workout.id} workoutId={workout.id} notes={workout.notes} />
+          </div>
+        ) : (
+          workout.notes && (
+            <div className={card}>
+              <p className={fieldLabel}>Notes</p>
+              <p className="mt-1 whitespace-pre-line">{workout.notes}</p>
+            </div>
+          )
+        )}
 
         {items.map(({ exercise, sets }) => (
           <ExerciseCard
@@ -119,26 +145,33 @@ export default function WorkoutPage() {
             sets={sets}
             unit={unit}
             focus={focusExerciseId === exercise.id}
+            editing={editing}
           />
         ))}
 
         {items.length === 0 && (
-          <p className={cx('px-1 text-center', muted)}>Add your first exercise to start logging sets.</p>
+          <p className={cx('px-1 text-center', muted)}>
+            {editing ? 'Add your first exercise to start logging sets.' : 'Nothing logged. Tap Edit to add exercises.'}
+          </p>
         )}
 
-        <button type="button" className={cx(btn('secondary'), 'w-full')} onClick={() => setPickerOpen(true)}>
-          <Plus className="size-5" aria-hidden />
-          Add exercise
-        </button>
+        {editing && (
+          <>
+            <button type="button" className={cx(btn('secondary'), 'w-full')} onClick={() => setPickerOpen(true)}>
+              <Plus className="size-5" aria-hidden />
+              Add exercise
+            </button>
 
-        <button
-          type="button"
-          className={cx(btn('ghostDanger', 'md'), 'w-full')}
-          onClick={() => setConfirmDelete(true)}
-        >
-          <Trash2 className="size-5" aria-hidden />
-          Delete workout
-        </button>
+            <button
+              type="button"
+              className={cx(btn('ghostDanger', 'md'), 'w-full')}
+              onClick={() => setConfirmDelete(true)}
+            >
+              <Trash2 className="size-5" aria-hidden />
+              Delete workout
+            </button>
+          </>
+        )}
       </div>
 
       <ExercisePicker
@@ -153,7 +186,7 @@ export default function WorkoutPage() {
         title="Delete this workout?"
         message={
           setCount > 0
-            ? `${formatDate(workout.date)} and its ${setCount} ${setCount === 1 ? 'set' : 'sets'} will be deleted. This can't be undone.`
+            ? `${formatDate(workout.date)} and its ${plural(setCount, 'set')} will be deleted. This can't be undone.`
             : `The empty workout on ${formatDate(workout.date)} will be deleted.`
         }
         confirmLabel="Delete"

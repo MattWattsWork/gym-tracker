@@ -41,3 +41,16 @@ export const fieldLabel =
   'text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400'
 
 export const muted = 'text-zinc-500 dark:text-zinc-400'
+
+/** Rounded toggle button, e.g. a muscle group or filter choice. */
+export function chip(selected: boolean): string {
+  return cx(
+    'h-11 shrink-0 rounded-full px-4 text-sm font-medium ring-1',
+    selected
+      ? 'bg-emerald-600 text-white ring-emerald-600 dark:bg-emerald-500 dark:text-zinc-950 dark:ring-emerald-500'
+      : 'bg-white text-zinc-700 ring-zinc-300 active:bg-zinc-100 dark:bg-zinc-950 dark:text-zinc-200 dark:ring-zinc-700 dark:active:bg-zinc-800',
+  )
+}
+
+/** "1 set", "3 sets" */
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
