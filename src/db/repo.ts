@@ -1,6 +1,7 @@
 import type { SetLike } from '../lib/calc'
 import { todayISO } from '../lib/dates'
 import { prefillForSet, previousSessionSets, type SessionSet } from '../lib/prefill'
+import { detectPrs, type HistorySet, type PrKind } from '../lib/prs'
 import { db, type Workout, type WorkoutSet } from './db'
 
 const timestamp = () => new Date().toISOString()
@@ -175,31 +176,61 @@ export async function deleteSet(id: number): Promise<void> {
   })
 }
 
+/* ---------- Exercise history, prefill and PRs ---------- */
+
+/** Every set of the given exercises, tagged with its workout date, grouped by exercise id. */
+export async function exerciseHistory(
+  exerciseIds: readonly number[],
+): Promise<Map<number, HistorySet[]>> {
+  const result = new Map<number, HistorySet[]>(exerciseIds.map((id) => [id, []]))
+  if (exerciseIds.length === 0) return result
+
+  const sets = await db.sets.where('exerciseId').anyOf([...exerciseIds]).toArray()
+  const workouts = await db.workouts.bulkGet([...new Set(sets.map((s) => s.workoutId))])
+  const dateById = new Map(
+    workouts.filter((w): w is Workout => w !== undefined).map((w) => [w.id, w.date]),
+  )
+  for (const s of sets) {
+    const date = dateById.get(s.workoutId)
+    if (!date) continue
+    result.get(s.exerciseId)?.push({
+      id: s.id,
+      workoutId: s.workoutId,
+      date,
+      setNumber: s.setNumber,
+      weightKg: s.weightKg,
+      reps: s.reps,
+    })
+  }
+  return result
+}
+
 /** Suggested weight and reps for the next set of an exercise (see lib/prefill). */
 export async function getPrefill(workoutId: number, exerciseId: number): Promise<SetLike | null> {
   const workout = await db.workouts.get(workoutId)
   if (!workout) return null
 
-  const all = await db.sets.where('exerciseId').equals(exerciseId).toArray()
-  const workoutIds = [...new Set(all.map((s) => s.workoutId))]
-  const workouts = await db.workouts.bulkGet(workoutIds)
-  const dateById = new Map(
-    workouts.filter((w): w is Workout => w !== undefined).map((w) => [w.id, w.date]),
-  )
-
-  const sessionSets: SessionSet[] = all
-    .filter((s) => dateById.has(s.workoutId))
-    .map((s) => ({
-      workoutId: s.workoutId,
-      workoutDate: dateById.get(s.workoutId)!,
-      setNumber: s.setNumber,
-      weightKg: s.weightKg,
-      reps: s.reps,
-    }))
-
+  const history = (await exerciseHistory([exerciseId])).get(exerciseId) ?? []
+  const sessionSets: SessionSet[] = history.map((s) => ({ ...s, workoutDate: s.date }))
   const previous = previousSessionSets(sessionSets, { id: workoutId, date: workout.date })
-  const current = all
+  const current = history
     .filter((s) => s.workoutId === workoutId)
     .sort((a, b) => a.setNumber - b.setNumber)
   return prefillForSet(current.length + 1, current, previous)
+}
+
+/** PR kinds for every set of the given exercises, keyed by set id (sets with no PR are absent). */
+export async function getPrMap(exerciseIds: readonly number[]): Promise<Map<number, PrKind[]>> {
+  const prs = new Map<number, PrKind[]>()
+  for (const sets of (await exerciseHistory(exerciseIds)).values()) {
+    for (const [setId, kinds] of detectPrs(sets)) prs.set(setId, kinds)
+  }
+  return prs
+}
+
+/** PR kinds the given set achieved (empty if none). */
+export async function getSetPrs(setId: number): Promise<PrKind[]> {
+  const set = await db.sets.get(setId)
+  if (!set) return []
+  return (await getPrMap([set.exerciseId])).get(setId) ?? []
 }
