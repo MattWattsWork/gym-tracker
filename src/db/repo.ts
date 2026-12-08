@@ -234,3 +234,18 @@ export async function getSetPrs(setId: number): Promise<PrKind[]> {
   if (!set) return []
   return (await getPrMap([set.exerciseId])).get(setId) ?? []
 }
+
+/* ---------- Summary ---------- */
+
+/**
+ * Dates of workouts that have at least one set (empty workouts don't count).
+ *
+ * Reads the sets with a plain toArray() rather than orderBy('workoutId').uniqueKeys(): Safari
+ * can fail a "unique" cursor with "UnknownError: Unable to open cursor", e.g. on a new phone
+ * with no sets yet, which broke the Home screen (see src/test/safariIndexedDb.ts).
+ */
+export async function loggedWorkoutDates(): Promise<string[]> {
+  const ids = [...new Set((await db.sets.toArray()).map((s) => s.workoutId))]
+  const workouts = await db.workouts.bulkGet(ids)
+  return workouts.filter((w): w is Workout => w !== undefined).map((w) => w.date)
+}

@@ -43,5 +43,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],
+    // Database tests behave like Safari for the IndexedDB quirks that matter on iPhone.
+    setupFiles: ['src/test/safariIndexedDb.ts'],
   },
 })

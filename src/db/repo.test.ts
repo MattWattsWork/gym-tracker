@@ -12,6 +12,7 @@ import {
   deleteSet,
   deleteWorkout,
   getPrefill,
+  loggedWorkoutDates,
   removeExerciseFromWorkout,
   repeatLastSet,
   updateExercise,
@@ -193,5 +194,24 @@ describe('getPrefill', () => {
     await addSet(newer, bench, 80, 5)
 
     expect(await getPrefill(older, bench)).toBeNull()
+  })
+})
+
+describe('loggedWorkoutDates', () => {
+  it('works on a brand-new database with no sets (Safari failed here)', async () => {
+    expect(await loggedWorkoutDates()).toEqual([])
+  })
+
+  it('lists each workout with at least one set once, and skips empty workouts', async () => {
+    const bench = await exerciseId('Bench Press')
+    const squat = await exerciseId('Back Squat')
+    const monday = await createWorkout('2026-11-16')
+    await addSet(monday, bench, 60, 8)
+    await addSet(monday, squat, 100, 5)
+    await createWorkout('2026-11-18')
+    const friday = await createWorkout('2026-11-20')
+    await addSet(friday, bench, 62.5, 8)
+
+    expect((await loggedWorkoutDates()).sort()).toEqual(['2026-11-16', '2026-11-20'])
   })
 })

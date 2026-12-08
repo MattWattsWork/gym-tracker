@@ -6,8 +6,8 @@ import { InstallHint } from '../components/InstallHint'
 import { PageHeader } from '../components/PageHeader'
 import { SampleDataControls } from '../components/SampleDataControls'
 import { useToast } from '../components/Toast'
-import { db, type Workout } from '../db/db'
-import { createWorkout } from '../db/repo'
+import { db } from '../db/db'
+import { createWorkout, loggedWorkoutDates } from '../db/repo'
 import { daysBetween, formatDate, relativeDays, todayISO } from '../lib/dates'
 import { summaryStats } from '../lib/stats'
 import { updateSettings, useSettings } from '../settings'
@@ -15,13 +15,6 @@ import { btn, card, cx, fieldLabel, muted, plural } from '../ui'
 
 const BACKUP_NUDGE_AFTER_WORKOUTS = 10
 const BACKUP_NUDGE_AFTER_DAYS = 30
-
-/** Dates of workouts that have at least one set (empty workouts don't count). */
-async function loggedWorkoutDates(): Promise<string[]> {
-  const ids = (await db.sets.orderBy('workoutId').uniqueKeys()) as number[]
-  const workouts = await db.workouts.bulkGet(ids)
-  return workouts.filter((w): w is Workout => w !== undefined).map((w) => w.date)
-}
 
 function StatTile({ value, label, note }: { value: string; label: string; note?: string }) {
   return (
