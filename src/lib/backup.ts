@@ -1,12 +1,16 @@
-import type { Exercise, Measure, Workout, WorkoutExercise, WorkoutSet } from '../db/db'
+import type { BjjSession, Exercise, Measure, Workout, WorkoutExercise, WorkoutSet } from '../db/db'
+import { BJJ_KINDS, MAX_BJJ_MINUTES, bjjKindLabel, type BjjKind } from './bjj'
 import { PLAN_KEY_PATTERN, PLAN_SLOT_PATTERN, planSessionLabel } from '../plan/queue'
 import { estimateOneRepMax } from './calc'
 import type { CsvValue } from './csv'
 import { MAX_METRES, MAX_REPS, MAX_SECONDS, MAX_WEIGHT } from './parse'
 
 export const BACKUP_APP = 'gym-tracker'
-/** 2 added the strength plan, bodyweight, and time and distance sets. Version 1 files still restore. */
-export const BACKUP_VERSION = 2
+/**
+ * 2 added the strength plan, bodyweight, and time and distance sets; 3 added jiu-jitsu sessions.
+ * Older files still restore.
+ */
+export const BACKUP_VERSION = 3
 const MEASURES: readonly Measure[] = ['weight_reps', 'time', 'distance']
 const MIN_BODYWEIGHT = 20
 const MAX_BODYWEIGHT = 300
@@ -17,6 +21,8 @@ export interface BackupData {
   workouts: Workout[]
   workoutExercises: WorkoutExercise[]
   sets: WorkoutSet[]
+  /** Missing in version 1 and 2 files. */
+  bjjSessions?: BjjSession[]
 }
 
 export interface BackupFile extends BackupData {
@@ -209,6 +215,35 @@ export function parseBackup(text: string): ParseResult {
     problems,
   )
 
+  if (raw.bjjSessions !== undefined && !Array.isArray(raw.bjjSessions)) {
+    return fail('The backup\'s "bjjSessions" is not a list.')
+  }
+  const bjjSessions =
+    raw.bjjSessions === undefined
+      ? null
+      : collect<BjjSession>(
+          raw.bjjSessions as unknown[],
+          'Jiu-jitsu session',
+          (r) => {
+            if (!isDate(r.date)) return 'date must look like 2026-11-20.'
+            if (!isWhole(r.minutes, 1, MAX_BJJ_MINUTES)) {
+              return `time must be a whole number of minutes from 1 to ${MAX_BJJ_MINUTES}.`
+            }
+            if (!BJJ_KINDS.some((k) => k.value === r.kind)) return 'type is not recognised.'
+            if (!isOptionalString(r.notes)) return 'notes must be text.'
+            return {
+              id: r.id as number,
+              date: r.date,
+              minutes: r.minutes,
+              kind: r.kind as BjjKind,
+              ...(r.notes ? { notes: r.notes as string } : {}),
+              ...(r.isSample === true ? { isSample: true } : {}),
+              createdAt: createdAt(r),
+            }
+          },
+          problems,
+        )
+
   if (problems.length > 0) {
     const extra = problems.length - MAX_LISTED_ERRORS
     return {
@@ -227,6 +262,7 @@ export function parseBackup(text: string): ParseResult {
       workouts: workouts.records,
       workoutExercises: workoutExercises.records,
       sets: sets.records,
+      ...(bjjSessions ? { bjjSessions: bjjSessions.records } : {}),
     },
     ...(exportedAt ? { exportedAt } : {}),
   }
@@ -245,6 +281,7 @@ export const CSV_HEADER = [
   'seconds',
   'metres',
   'bodyweight_kg',
+  'minutes',
 ] as const
 
 /** One row per set, oldest workout first, exercises in workout order. */
@@ -286,8 +323,22 @@ export function backupToCsvRows(data: BackupData): { header: string[]; rows: Csv
         s.durationSec ?? '',
         s.distanceM ?? '',
         workout.bodyweightKg ?? '',
+        '',
       ]
     })
 
-  return { header: [...CSV_HEADER], rows }
+  const bjjRows: CsvValue[][] = [...(data.bjjSessions ?? [])]
+    .sort((a, b) => (a.date === b.date ? a.id - b.id : a.date < b.date ? -1 : 1))
+    .map((b) => [b.date, b.notes ?? '', `Jiu-jitsu (${bjjKindLabel(b.kind)})`, '', '', '', '', '', '', '', '', '', b.minutes])
+
+  // Merge by date; on the same day, gym sets come before jiu-jitsu.
+  const merged: CsvValue[][] = []
+  let i = 0
+  for (const row of bjjRows) {
+    while (i < rows.length && (rows[i][0] as string) <= (row[0] as string)) merged.push(rows[i++])
+    merged.push(row)
+  }
+  merged.push(...rows.slice(i))
+
+  return { header: [...CSV_HEADER], rows: merged }
 }

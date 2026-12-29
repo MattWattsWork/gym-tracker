@@ -269,7 +269,11 @@ export default function SettingsPage() {
                   ? ` from ${formatDate(todayISO(new Date(pendingImport.exportedAt)))}`
                   : ''}{' '}
                 has {plural(pendingImport.data.workouts.length, 'workout')} and{' '}
-                {plural(pendingImport.data.sets.length, 'set')}.
+                {plural(pendingImport.data.sets.length, 'set')}
+                {pendingImport.data.bjjSessions?.length
+                  ? ` and ${plural(pendingImport.data.bjjSessions.length, 'jiu-jitsu session')}`
+                  : ''}
+                .
               </p>
               <p className="mt-2">
                 It will replace everything on this device

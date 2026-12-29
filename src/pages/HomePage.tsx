@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router'
 import { exportJsonBackup } from '../backupActions'
 import { InstallHint } from '../components/InstallHint'
 import { NextWorkoutCard } from '../components/NextWorkoutCard'
+import { BjjCard } from '../components/BjjCard'
 import { PageHeader } from '../components/PageHeader'
 import { SampleDataControls } from '../components/SampleDataControls'
 import { useToast } from '../components/Toast'
@@ -90,6 +91,8 @@ export default function HomePage() {
           <Plus className="size-5" aria-hidden />
           Log a workout outside the plan
         </button>
+
+        <BjjCard />
 
         {todays && todays.length > 0 && (
           <section>

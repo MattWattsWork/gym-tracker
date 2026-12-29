@@ -106,12 +106,30 @@ export async function loadSampleData(today: string = todayISO()): Promise<number
       )
     }
   })
+  await db.bjjSessions.bulkAdd(buildSampleBjj(today).map((s) => ({ ...s, isSample: true, createdAt })))
   return sessions.length
+}
+
+/** Tuesday and Thursday classes over the same weeks, plus an open mat most Saturdays. */
+export function buildSampleBjj(today: string = todayISO()) {
+  const monday = parseISODate(weekStart(today))
+  const sessions: Array<{ date: string; minutes: number; kind: 'class' | 'open_mat' }> = []
+  for (
+    let day = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - SAMPLE_WEEKS * 7), i = 0;
+    todayISO(day) < today;
+    day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1), i++
+  ) {
+    const date = todayISO(day)
+    if (day.getDay() === 2 || day.getDay() === 4) sessions.push({ date, minutes: i % 9 === 0 ? 60 : 90, kind: 'class' })
+    if (day.getDay() === 6 && i % 3 !== 2) sessions.push({ date, minutes: 75, kind: 'open_mat' })
+  }
+  return sessions
 }
 
 /** Deletes sample workouts and their sets only. Returns how many workouts were removed. */
 export async function clearSampleData(): Promise<number> {
-  return db.transaction('rw', db.workouts, db.workoutExercises, db.sets, async () => {
+  return db.transaction('rw', db.workouts, db.workoutExercises, db.sets, db.bjjSessions, async () => {
+    await db.bjjSessions.filter((s) => s.isSample === true).delete()
     const ids = await db.workouts.filter((w) => w.isSample === true).primaryKeys()
     if (ids.length === 0) return 0
     await db.sets.where('workoutId').anyOf(ids).delete()

@@ -177,6 +177,14 @@ The plan itself lives in `src/plan/strengthPlan.ts` and `src/plan/targets.ts`.
 
 ---
 
+## Jiu-jitsu time
+
+Home has a **Jiu-jitsu** card showing this week's time on the mats. Tap **Log jiu-jitsu** to record a session: date, time (quick picks for 1 h to 2 h, or − / + in 15-minute steps), type (class, open mat, private, competition) and optional notes.
+
+Tap **All** for the jiu-jitsu page: totals for this week, month, year and all time, hours per week over the last 12 weeks, and every session (tap one to edit or delete it). Jiu-jitsu sessions are kept apart from gym workouts: they don't count towards the workout streak or move the strength plan. They are included in backups and the CSV export.
+
+---
+
 ## 5. Your data and backups
 
 - Everything is saved on the phone in the browser's database (IndexedDB). It survives closing the app and restarting the phone.

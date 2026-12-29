@@ -49,3 +49,16 @@ describe('restoring plan workouts', () => {
     expect(await db.workouts.where('planKey').equals('s1:b1-w01-A').count()).toBe(1)
   })
 })
+
+describe('restoring jiu-jitsu sessions', () => {
+  it('exports and restores sessions, and an older backup clears them', async () => {
+    await db.bjjSessions.add({ date: '2027-01-05', minutes: 90, kind: 'class', createdAt: 'x' })
+    const exported = await readAllData()
+    expect(exported.bjjSessions).toHaveLength(1)
+    await db.bjjSessions.clear()
+    await replaceAllData(exported)
+    expect(await db.bjjSessions.count()).toBe(1)
+    await replaceAllData({ ...exported, bjjSessions: undefined })
+    expect(await db.bjjSessions.count()).toBe(0)
+  })
+})

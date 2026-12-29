@@ -10,6 +10,7 @@ import SettingsPage from './pages/SettingsPage'
 // The chart library is large, so the progress pages load only when first opened.
 const ProgressPage = lazy(() => import('./pages/ProgressPage'))
 const ExerciseProgressPage = lazy(() => import('./pages/ExerciseProgressPage'))
+const BjjPage = lazy(() => import('./pages/BjjPage'))
 import WorkoutPage from './pages/WorkoutPage'
 import { btn } from './ui'
 
@@ -61,6 +62,7 @@ export default function App() {
                 <Route path="/progress/:id" element={<ExerciseProgressPage />} />
                 <Route path="/exercises" element={<ExercisesPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
+                <Route path="/bjj" element={<BjjPage />} />
                 <Route path="*" element={<HomePage />} />
               </Routes>
             </Suspense>

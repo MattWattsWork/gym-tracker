@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
+import type { BjjKind } from '../lib/bjj'
 import { STARTER_EXERCISES } from './starterExercises'
 
 /** What one set of an exercise records. */
@@ -55,11 +56,26 @@ export interface WorkoutSet {
   createdAt: string
 }
 
+/** Time on the mats. Not a gym workout: it has its own totals and page. */
+export interface BjjSession {
+  id: number
+  /** Local calendar date, YYYY-MM-DD. */
+  date: string
+  /** 1 to 600. */
+  minutes: number
+  kind: BjjKind
+  notes?: string
+  /** Demo data, removable with "Clear sample data". */
+  isSample?: boolean
+  createdAt: string
+}
+
 export class GymDatabase extends Dexie {
   exercises!: EntityTable<Exercise, 'id'>
   workouts!: EntityTable<Workout, 'id'>
   workoutExercises!: EntityTable<WorkoutExercise, 'id'>
   sets!: EntityTable<WorkoutSet, 'id'>
+  bjjSessions!: EntityTable<BjjSession, 'id'>
 
   constructor(name = 'gym-tracker') {
     super(name)
@@ -71,6 +87,8 @@ export class GymDatabase extends Dexie {
     })
     // v2: strength plan. Every new field is optional, so existing rows need no upgrade.
     this.version(2).stores({ workouts: '++id, date, planKey' })
+    // v3: jiu-jitsu sessions, a new table; nothing else changes.
+    this.version(3).stores({ bjjSessions: '++id, date' })
     // Runs once, when the database is first created on this device.
     this.on('populate', (tx) => {
       const createdAt = new Date().toISOString()

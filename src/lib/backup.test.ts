@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { backupToCsvRows, createBackupFile, parseBackup, type BackupData } from './backup'
+import { BACKUP_VERSION, backupToCsvRows, createBackupFile, parseBackup, type BackupData } from './backup'
 
 const data: BackupData = {
   exercises: [
@@ -111,9 +111,9 @@ describe('backupToCsvRows', () => {
       'est_1rm_kg',
     ])
     expect(rows).toEqual([
-      ['2026-11-01', '', 'Bench Press', 'Chest', 1, 60, 8, 76, '', '', '', ''],
-      ['2026-11-03', 'Felt good', 'Pull-up', '', 1, 0, 10, 0, '', '', '', ''],
-      ['2026-11-03', 'Felt good', 'Bench Press', 'Chest', 1, 62.5, 8, 79.2, '', '', '', ''],
+      ['2026-11-01', '', 'Bench Press', 'Chest', 1, 60, 8, 76, '', '', '', '', ''],
+      ['2026-11-03', 'Felt good', 'Pull-up', '', 1, 0, 10, 0, '', '', '', '', ''],
+      ['2026-11-03', 'Felt good', 'Bench Press', 'Chest', 1, 62.5, 8, 79.2, '', '', '', '', ''],
     ])
   })
 })
@@ -140,8 +140,8 @@ describe('backup version 2: plan, bodyweight, time and distance', () => {
     return JSON.stringify(createBackupFile(copy, new Date('2027-01-08T10:00:00Z')))
   }
 
-  it('writes version 2', () => {
-    expect(JSON.parse(v2Text()).version).toBe(2)
+  it('writes the current format version', () => {
+    expect(JSON.parse(v2Text()).version).toBe(BACKUP_VERSION)
   })
 
   it('round-trips plan, bodyweight, time and distance fields', () => {
@@ -170,10 +170,55 @@ describe('backup version 2: plan, bodyweight, time and distance', () => {
 
   it('adds plan, seconds, metres and bodyweight columns', () => {
     const { header, rows } = backupToCsvRows(v2)
-    expect(header.slice(-4)).toEqual(['plan_session', 'seconds', 'metres', 'bodyweight_kg'])
+    expect(header.slice(8, 12)).toEqual(['plan_session', 'seconds', 'metres', 'bodyweight_kg'])
     expect(rows).toEqual([
-      ['2027-01-07', '', 'Dead Hang', 'Back', 1, 0, 1, '', 'Block 1 · Week 1 · Session B', 45, '', 80],
-      ['2027-01-07', '', "Farmer's Carry", '', 1, 32, 1, '', 'Block 1 · Week 1 · Session B', '', 40, 80],
+      ['2027-01-07', '', 'Dead Hang', 'Back', 1, 0, 1, '', 'Block 1 · Week 1 · Session B', 45, '', 80, ''],
+      ['2027-01-07', '', "Farmer's Carry", '', 1, 32, 1, '', 'Block 1 · Week 1 · Session B', '', 40, 80, ''],
     ])
+  })
+})
+
+describe('backup version 3: jiu-jitsu sessions', () => {
+  const withBjj: BackupData = {
+    ...data,
+    bjjSessions: [
+      { id: 1, date: '2026-11-02', minutes: 90, kind: 'class', notes: 'Half guard', createdAt: 'x' },
+      { id: 2, date: '2026-11-04', minutes: 60, kind: 'open_mat', isSample: true, createdAt: 'x' },
+    ],
+  }
+  const text = (patch: (d: BackupData) => void = () => {}) => {
+    const copy = structuredClone(withBjj)
+    patch(copy)
+    return JSON.stringify(createBackupFile(copy, new Date('2026-11-20T10:00:00Z')))
+  }
+
+  it('writes version 3 and round-trips sessions', () => {
+    expect(JSON.parse(text()).version).toBe(3)
+    expect(parseBackup(text())).toEqual({ ok: true, data: withBjj, exportedAt: '2026-11-20T10:00:00.000Z' })
+  })
+
+  it('restores an older backup with no sessions', () => {
+    const result = parseBackup(fileText({ version: 2 }))
+    expect(result.ok && result.data.bjjSessions).toBeFalsy()
+  })
+
+  it('rejects bad minutes, kinds, dates and duplicate ids', () => {
+    expect(errorsOf(text((d) => (d.bjjSessions![0].minutes = 0))).join(' ')).toContain('Jiu-jitsu session 1')
+    expect(errorsOf(text((d) => ((d.bjjSessions![0] as { kind: string }).kind = 'judo'))).length).toBe(1)
+    expect(errorsOf(text((d) => (d.bjjSessions![0].date = 'today'))).length).toBe(1)
+    expect(errorsOf(text((d) => (d.bjjSessions![1].id = 1))).length).toBe(1)
+  })
+
+  it('adds a CSV row per session with its minutes, in date order', () => {
+    const { header, rows } = backupToCsvRows(withBjj)
+    expect(header.at(-1)).toBe('minutes')
+    expect(rows.map((r) => [r[0], r[2], r.at(-1)])).toEqual([
+      ['2026-11-01', 'Bench Press', ''],
+      ['2026-11-02', 'Jiu-jitsu (Class)', 90],
+      ['2026-11-03', 'Pull-up', ''],
+      ['2026-11-03', 'Bench Press', ''],
+      ['2026-11-04', 'Jiu-jitsu (Open mat)', 60],
+    ])
+    expect(rows[1]).toEqual(['2026-11-02', 'Half guard', 'Jiu-jitsu (Class)', '', '', '', '', '', '', '', '', '', 90])
   })
 })
