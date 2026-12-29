@@ -1,9 +1,9 @@
 import { Pencil, Trophy } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import type { WorkoutSet } from '../db/db'
+import type { Measure, WorkoutSet } from '../db/db'
 import { deleteSet, updateSet } from '../db/repo'
 import { estimateOneRepMax } from '../lib/calc'
-import { parseReps, parseWeight } from '../lib/parse'
+import { parseMetres, parseReps, parseSeconds, parseWeight } from '../lib/parse'
 import { PR_LABELS, type PrKind } from '../lib/prs'
 import { displayToKg, formatWeight, kgToDisplay, type WeightUnit } from '../lib/units'
 import { btn, cx, fieldLabel, textInput } from '../ui'
@@ -20,6 +20,20 @@ interface SetRowProps {
   editable?: boolean
   /** Personal records this set achieved when it was logged. */
   prKinds?: readonly PrKind[]
+  measure?: Measure
+}
+
+const AMOUNT = {
+  weight_reps: { label: 'Reps', parse: parseReps, error: 'Enter a weight (0 for bodyweight) and whole-number reps.' },
+  time: { label: 'Seconds', parse: parseSeconds, error: 'Enter the time held in whole seconds.' },
+  distance: { label: 'Metres', parse: parseMetres, error: 'Enter a weight per hand and whole metres.' },
+} as const
+
+/** The set as read aloud and shown: "60 kg × 8", "45 s", "40 m · 32 kg". */
+function describeSet(set: WorkoutSet, unit: WeightUnit, measure: Measure): string {
+  if (measure === 'time') return `${set.durationSec ?? 0} s`
+  if (measure === 'distance') return `${set.distanceM ?? 0} m · ${weightText(set.weightKg, unit)}`
+  return `${weightText(set.weightKg, unit)} × ${set.reps}`
 }
 
 function PrBadge({ kinds }: { kinds: readonly PrKind[] }) {
@@ -37,33 +51,41 @@ function PrBadge({ kinds }: { kinds: readonly PrKind[] }) {
 }
 
 /** One logged set. Tap to edit or delete it. */
-export function SetRow({ set, unit, editable = true, prKinds }: SetRowProps) {
+export function SetRow({ set, unit, editable = true, prKinds, measure = 'weight_reps' }: SetRowProps) {
   const toast = useToast()
   const [editing, setEditing] = useState(false)
   const [weight, setWeight] = useState('')
+  // Reps, seconds or metres, depending on the measure.
   const [reps, setReps] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const amount = AMOUNT[measure]
 
   const startEditing = () => {
     setWeight(String(kgToDisplay(set.weightKg, unit)))
-    setReps(String(set.reps))
+    setReps(String(measure === 'time' ? (set.durationSec ?? '') : measure === 'distance' ? (set.distanceM ?? '') : set.reps))
     setError(null)
     setEditing(true)
   }
 
   async function onSave(e: FormEvent) {
     e.preventDefault()
-    const parsedWeight = parseWeight(weight)
-    const parsedReps = parseReps(reps)
-    if (parsedWeight === null || parsedReps === null) {
-      setError('Enter a weight (0 for bodyweight) and whole-number reps.')
+    const parsedWeight = measure === 'time' ? kgToDisplay(set.weightKg, unit) : parseWeight(weight)
+    const parsedAmount = amount.parse(reps)
+    if (parsedWeight === null || parsedAmount === null) {
+      setError(amount.error)
       return
     }
     try {
       // Keep the stored kg exactly as it was if the shown value was not changed.
       const weightKg =
         parsedWeight === kgToDisplay(set.weightKg, unit) ? set.weightKg : displayToKg(parsedWeight, unit)
-      await updateSet(set.id, { weightKg, reps: parsedReps })
+      const changes =
+        measure === 'time'
+          ? { durationSec: parsedAmount }
+          : measure === 'distance'
+            ? { weightKg, distanceM: parsedAmount }
+            : { weightKg, reps: parsedAmount }
+      await updateSet(set.id, changes)
       setEditing(false)
     } catch {
       toast('Could not save the change.', 'error')
@@ -80,14 +102,12 @@ export function SetRow({ set, unit, editable = true, prKinds }: SetRowProps) {
   }
 
   if (!editing || !editable) {
-    const estimate = estimateOneRepMax(set.weightKg, set.reps)
+    const estimate = measure === 'weight_reps' ? estimateOneRepMax(set.weightKg, set.reps) : 0
     const content = (
       <>
         <span className="w-5 text-sm font-semibold tabular-nums text-zinc-400">{set.setNumber}</span>
         <span className="flex flex-1 flex-wrap items-center gap-x-2 text-lg font-semibold tabular-nums">
-          <span>
-            {weightText(set.weightKg, unit)} <span className="text-zinc-400">×</span> {set.reps}
-          </span>
+          <span>{describeSet(set, unit, measure)}</span>
           {prKinds && prKinds.length > 0 && <PrBadge kinds={prKinds} />}
         </span>
         {estimate > 0 && (
@@ -105,7 +125,7 @@ export function SetRow({ set, unit, editable = true, prKinds }: SetRowProps) {
             type="button"
             onClick={startEditing}
             className="flex min-h-12 w-full items-center gap-3 rounded-lg px-2 text-left active:bg-zinc-100 dark:active:bg-zinc-800"
-            aria-label={`Edit set ${set.setNumber}: ${weightText(set.weightKg, unit)} × ${set.reps}`}
+            aria-label={`Edit set ${set.setNumber}: ${describeSet(set, unit, measure)}`}
           >
             {content}
           </button>
@@ -120,9 +140,9 @@ export function SetRow({ set, unit, editable = true, prKinds }: SetRowProps) {
     <li className="rounded-xl bg-zinc-100 p-3 dark:bg-zinc-800/60">
       <form onSubmit={onSave} noValidate>
         <p className="mb-2 text-sm font-semibold">Edit set {set.setNumber}</p>
-        <div className="grid grid-cols-2 gap-2">
-          <label className="block">
-            <span className={fieldLabel}>Weight ({unit})</span>
+        <div className={cx('grid gap-2', measure === 'time' ? 'grid-cols-1' : 'grid-cols-2')}>
+          <label className={cx('block', measure === 'time' && 'hidden')}>
+            <span className={fieldLabel}>{measure === 'distance' ? 'Per hand' : 'Weight'} ({unit})</span>
             <input
               type="text"
               inputMode="decimal"
@@ -134,7 +154,7 @@ export function SetRow({ set, unit, editable = true, prKinds }: SetRowProps) {
             />
           </label>
           <label className="block">
-            <span className={fieldLabel}>Reps</span>
+            <span className={fieldLabel}>{amount.label}</span>
             <input
               type="text"
               inputMode="numeric"

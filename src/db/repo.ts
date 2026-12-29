@@ -1,8 +1,7 @@
-import type { SetLike } from '../lib/calc'
 import { todayISO } from '../lib/dates'
-import { prefillForSet, previousSessionSets, type SessionSet } from '../lib/prefill'
+import { prefillForSet, previousSessionSets, type MeasuredSet, type SessionSet } from '../lib/prefill'
 import { detectPrs, type HistorySet, type PrKind } from '../lib/prs'
-import { db, type Workout, type WorkoutSet } from './db'
+import { db, measureOf, type Workout, type WorkoutSet } from './db'
 
 const timestamp = () => new Date().toISOString()
 
@@ -21,7 +20,7 @@ export async function createWorkout(date: string = todayISO(), notes?: string): 
 
 export async function updateWorkout(
   id: number,
-  changes: Partial<Pick<Workout, 'date' | 'notes'>>,
+  changes: Partial<Pick<Workout, 'date' | 'notes' | 'bodyweightKg'>>,
 ): Promise<void> {
   await db.workouts.update(id, changes)
 }
@@ -130,6 +129,7 @@ export async function addSet(
   exerciseId: number,
   weightKg: number,
   reps: number,
+  extra: { durationSec?: number; distanceM?: number } = {},
 ): Promise<number> {
   return db.transaction('rw', db.sets, db.workoutExercises, async () => {
     await addExerciseToWorkout(workoutId, exerciseId)
@@ -140,6 +140,8 @@ export async function addSet(
       setNumber: existing.length + 1,
       weightKg,
       reps,
+      ...(extra.durationSec !== undefined ? { durationSec: extra.durationSec } : {}),
+      ...(extra.distanceM !== undefined ? { distanceM: extra.distanceM } : {}),
       createdAt: timestamp(),
     })
   })
@@ -152,13 +154,13 @@ export async function repeatLastSet(
 ): Promise<number | undefined> {
   return db.transaction('rw', db.sets, db.workoutExercises, async () => {
     const last = (await setsFor(workoutId, exerciseId)).at(-1)
-    return last ? addSet(workoutId, exerciseId, last.weightKg, last.reps) : undefined
+    return last ? addSet(workoutId, exerciseId, last.weightKg, last.reps, last) : undefined
   })
 }
 
 export async function updateSet(
   id: number,
-  changes: Partial<Pick<WorkoutSet, 'weightKg' | 'reps'>>,
+  changes: Partial<Pick<WorkoutSet, 'weightKg' | 'reps' | 'durationSec' | 'distanceM'>>,
 ): Promise<void> {
   await db.sets.update(id, changes)
 }
@@ -200,13 +202,15 @@ export async function exerciseHistory(
       setNumber: s.setNumber,
       weightKg: s.weightKg,
       reps: s.reps,
+      ...(s.durationSec !== undefined ? { durationSec: s.durationSec } : {}),
+      ...(s.distanceM !== undefined ? { distanceM: s.distanceM } : {}),
     })
   }
   return result
 }
 
 /** Suggested weight and reps for the next set of an exercise (see lib/prefill). */
-export async function getPrefill(workoutId: number, exerciseId: number): Promise<SetLike | null> {
+export async function getPrefill(workoutId: number, exerciseId: number): Promise<MeasuredSet | null> {
   const workout = await db.workouts.get(workoutId)
   if (!workout) return null
 
@@ -222,7 +226,10 @@ export async function getPrefill(workoutId: number, exerciseId: number): Promise
 /** PR kinds for every set of the given exercises, keyed by set id (sets with no PR are absent). */
 export async function getPrMap(exerciseIds: readonly number[]): Promise<Map<number, PrKind[]>> {
   const prs = new Map<number, PrKind[]>()
-  for (const sets of (await exerciseHistory(exerciseIds)).values()) {
+  // Records only make sense for weight × reps; holds and carries have none.
+  const exercises = await db.exercises.bulkGet([...exerciseIds])
+  const weighted = exercises.filter((e) => e !== undefined && measureOf(e) === 'weight_reps').map((e) => e!.id)
+  for (const sets of (await exerciseHistory(weighted)).values()) {
     for (const [setId, kinds] of detectPrs(sets)) prs.set(setId, kinds)
   }
   return prs

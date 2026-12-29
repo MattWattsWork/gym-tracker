@@ -67,6 +67,14 @@ export default function ProgressPage() {
                   {plural(row.sessions, 'session')} · last {lastTrained(row.lastDate, today)}
                 </p>
               </div>
+              {(row.bestSeconds > 0 || row.bestMetres > 0) && (
+                <div className="text-right">
+                  <p className="font-semibold tabular-nums">
+                    {row.bestSeconds > 0 ? `${row.bestSeconds} s` : `${row.bestMetres} m`}
+                  </p>
+                  <p className={cx('text-xs', muted)}>{row.bestSeconds > 0 ? 'longest hold' : 'furthest'}</p>
+                </div>
+              )}
               {row.bestE1rm > 0 && (
                 <div className="text-right">
                   <p className="font-semibold tabular-nums">

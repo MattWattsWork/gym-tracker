@@ -8,12 +8,15 @@ import { ExercisePicker } from '../components/ExercisePicker'
 import { PageHeader } from '../components/PageHeader'
 import { useToast } from '../components/Toast'
 import { db, type Exercise, type WorkoutSet } from '../db/db'
+import { getPlanWorkoutInfo, type PlanWorkoutInfo } from '../db/plan'
 import { addExerciseToWorkout, deleteWorkout, getPrMap, updateWorkout } from '../db/repo'
+import { parseWeight } from '../lib/parse'
+import { displayToKg, kgToDisplay, type WeightUnit } from '../lib/units'
 import { formatDate, todayISO } from '../lib/dates'
 import { useSettings } from '../settings'
 import { btn, card, cx, fieldLabel, muted, plural, textInput } from '../ui'
 
-async function loadWorkout(id: number) {
+async function loadWorkout(id: number, unit: WeightUnit) {
   if (!Number.isInteger(id)) return null
   const workout = await db.workouts.get(id)
   if (!workout) return null
@@ -31,7 +34,7 @@ async function loadWorkout(id: number) {
       sets: sets.filter((s) => s.exerciseId === exercise.id).sort((a, b) => a.setNumber - b.setNumber),
     })
   }
-  return { workout, items, prs }
+  return { workout, items, prs, plan: await getPlanWorkoutInfo(id, unit) }
 }
 
 export default function WorkoutPage() {
@@ -40,7 +43,7 @@ export default function WorkoutPage() {
   const navigate = useNavigate()
   const toast = useToast()
   const { unit } = useSettings()
-  const data = useLiveQuery(() => loadWorkout(id), [id])
+  const data = useLiveQuery(() => loadWorkout(id, unit), [id, unit])
 
   const isNew = (location.state as { isNew?: boolean } | null)?.isNew === true
   const [pickerOpen, setPickerOpen] = useState(isNew)
@@ -68,7 +71,7 @@ export default function WorkoutPage() {
     )
   }
 
-  const { workout, items, prs } = data
+  const { workout, items, prs, plan } = data
   const editing = editingChoice ?? workout.date === todayISO()
   const setCount = items.reduce((n, item) => n + item.sets.length, 0)
 
@@ -98,7 +101,7 @@ export default function WorkoutPage() {
       <PageHeader
         back
         title={formatDate(workout.date)}
-        subtitle={`${plural(items.length, 'exercise')} · ${plural(setCount, 'set')}`}
+        subtitle={[plan?.title, plural(items.length, 'exercise'), plural(setCount, 'set')].filter(Boolean).join(' · ')}
         actions={
           <button
             type="button"
@@ -128,6 +131,9 @@ export default function WorkoutPage() {
               />
             </label>
             <NotesField key={workout.id} workoutId={workout.id} notes={workout.notes} />
+            {plan?.askBodyweight && (
+              <BodyweightField key={`bw-${workout.id}-${unit}`} workoutId={workout.id} kg={workout.bodyweightKg} unit={unit} />
+            )}
           </div>
         ) : (
           workout.notes && (
@@ -137,6 +143,8 @@ export default function WorkoutPage() {
             </div>
           )
         )}
+
+        {plan && <SessionNotes plan={plan} />}
 
         {items.map(({ exercise, sets }) => (
           <ExerciseCard
@@ -148,6 +156,7 @@ export default function WorkoutPage() {
             focus={focusExerciseId === exercise.id}
             editing={editing}
             prs={prs}
+            plan={plan?.bySlotExercise.get(exercise.id)}
           />
         ))}
 
@@ -218,6 +227,61 @@ function NotesField({ workoutId, notes }: { workoutId: number; notes?: string })
         placeholder="How did it go?"
         className={cx(textInput, 'mt-1 h-auto min-h-12 py-3')}
       />
+    </label>
+  )
+}
+
+/** The plan's every-session reminders, folded away by default. */
+function SessionNotes({ plan }: { plan: PlanWorkoutInfo }) {
+  return (
+    <details className={card}>
+      <summary className="min-h-6 cursor-pointer font-semibold">Session notes</summary>
+      <ul className={cx('mt-2 list-disc space-y-1 pl-5 text-sm', muted)}>
+        {plan.notes.map((note) => (
+          <li key={note}>{note}</li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+/** Bodyweight on test and retest days (used for the weighted pull-up). Saved when the field loses focus. */
+function BodyweightField({ workoutId, kg, unit }: { workoutId: number; kg?: number; unit: WeightUnit }) {
+  const [value, setValue] = useState(kg !== undefined ? String(kgToDisplay(kg, unit)) : '')
+  const [invalid, setInvalid] = useState(false)
+
+  function save() {
+    const trimmed = value.trim()
+    if (!trimmed) {
+      setInvalid(false)
+      if (kg !== undefined) void updateWorkout(workoutId, { bodyweightKg: undefined })
+      return
+    }
+    const parsed = parseWeight(trimmed)
+    const parsedKg = parsed === null ? null : displayToKg(parsed, unit)
+    if (parsedKg === null || parsedKg < 20 || parsedKg > 300) {
+      setInvalid(true)
+      return
+    }
+    setInvalid(false)
+    if (kg === undefined || parsed !== kgToDisplay(kg, unit)) void updateWorkout(workoutId, { bodyweightKg: parsedKg })
+  }
+
+  return (
+    <label className="block">
+      <span className={fieldLabel}>Bodyweight ({unit})</span>
+      <input
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={save}
+        placeholder="Used for the weighted pull-up"
+        aria-invalid={invalid}
+        className={cx(textInput, 'mt-1', invalid && 'ring-2 ring-red-500')}
+      />
+      {invalid && <span className="mt-1 block text-sm text-red-600 dark:text-red-400">Enter a bodyweight between 20 and 300 kg.</span>}
     </label>
   )
 }

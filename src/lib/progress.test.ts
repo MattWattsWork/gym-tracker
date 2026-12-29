@@ -52,8 +52,8 @@ describe('exerciseOverview', () => {
       ],
     })
     expect(overview).toEqual([
-      { id: 1, name: 'Bench Press', muscleGroup: 'Chest', sessions: 2, lastDate: '2026-11-08', bestE1rm: 80 },
-      { id: 2, name: 'Pull-up', sessions: 1, lastDate: '2026-11-01', bestE1rm: 0 },
+      { id: 1, name: 'Bench Press', muscleGroup: 'Chest', sessions: 2, lastDate: '2026-11-08', bestE1rm: 80, bestSeconds: 0, bestMetres: 0 },
+      { id: 2, name: 'Pull-up', sessions: 1, lastDate: '2026-11-01', bestE1rm: 0, bestSeconds: 0, bestMetres: 0 },
     ])
   })
 })
@@ -99,5 +99,43 @@ describe('sessionSeries', () => {
 
   it('returns nothing for no sets', () => {
     expect(sessionSeries([])).toEqual([])
+  })
+})
+
+describe('holds and carries', () => {
+  const hang = (workoutId: number, date: string, setNumber: number, durationSec: number) => ({
+    ...set(workoutId, date, setNumber, 0, 1),
+    durationSec,
+  })
+
+  it('tracks best seconds per session', () => {
+    const series = sessionSeries([hang(1, '2027-01-07', 1, 40), hang(1, '2027-01-07', 2, 52), hang(2, '2027-01-14', 1, 60)])
+    expect(series.map((p) => p.bestSeconds)).toEqual([52, 60])
+    expect(chartPoints(series, 'seconds', 'kg').map((p) => [p.value, p.best])).toEqual([
+      [52, false],
+      [60, true],
+    ])
+  })
+
+  it('tracks best metres per session', () => {
+    const series = sessionSeries([{ ...set(1, '2027-01-04', 1, 32, 1), distanceM: 40 }])
+    expect(series[0].bestMetres).toBe(40)
+    expect(series[0].bestSeconds).toBe(0)
+  })
+
+  it('shows best hold and distance in the overview', () => {
+    const overview = exerciseOverview({
+      exercises: [
+        { id: 1, name: 'Dead Hang' },
+        { id: 2, name: "Farmer's Carry" },
+      ],
+      workouts: [{ id: 10, date: '2027-01-07' }],
+      sets: [
+        { workoutId: 10, exerciseId: 1, weightKg: 0, reps: 1, durationSec: 55 },
+        { workoutId: 10, exerciseId: 2, weightKg: 32, reps: 1, distanceM: 40 },
+      ],
+    })
+    expect(overview.find((r) => r.id === 1)).toMatchObject({ bestSeconds: 55, bestE1rm: 0 })
+    expect(overview.find((r) => r.id === 2)).toMatchObject({ bestMetres: 40, bestE1rm: 0 })
   })
 })

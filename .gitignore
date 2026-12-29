@@ -5,3 +5,5 @@ coverage/
 *.local
 .DS_Store
 .vscode/
+.superpowers/
+tsconfig.tsbuildinfo

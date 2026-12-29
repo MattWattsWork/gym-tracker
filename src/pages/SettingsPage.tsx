@@ -14,6 +14,7 @@ import type { BackupData } from '../lib/backup'
 import { formatDate, relativeDays, todayISO } from '../lib/dates'
 import type { WeightUnit } from '../lib/units'
 import { updateSettings, useSettings, type ThemeChoice } from '../settings'
+import { getPlanOverview } from '../db/plan'
 import { btn, card, cx, fieldLabel, muted, plural } from '../ui'
 
 const UNIT_OPTIONS: ReadonlyArray<{ value: WeightUnit; label: string }> = [
@@ -26,6 +27,23 @@ const THEME_OPTIONS: ReadonlyArray<{ value: ThemeChoice; label: string }> = [
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
 ]
+
+/** Where you are in the strength plan. */
+function PlanStatus({ unit }: { unit: WeightUnit }) {
+  const overview = useLiveQuery(() => getPlanOverview(unit), [unit])
+  if (!overview) return null
+  const { state, title } = overview
+  const notStarted = state.block === 1 && state.doneCount === 0
+  return (
+    <p className={cx('text-sm', muted)}>
+      {notStarted
+        ? 'Not started. Start it from Home: the first session is a strength test.'
+        : state.blockComplete
+          ? `Block ${state.block} complete (${state.totalCount} of ${state.totalCount}). Start block ${state.block + 1} from Home.`
+          : `Block ${state.block} · next: ${title} · ${state.doneCount} of ${state.totalCount} done`}
+    </p>
+  )
+}
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -111,6 +129,10 @@ export default function SettingsPage() {
       <PageHeader title="Settings" />
       <div className="space-y-4">
         <InstallHint />
+
+        <Section title="Strength plan">
+          <PlanStatus unit={settings.unit} />
+        </Section>
 
         <Section title="Weight unit">
           <Segmented

@@ -1,12 +1,14 @@
+import { parsePlanKey, sessionShortTitle } from '../plan/queue'
 import type { SetLike } from './calc'
 import { formatMonth } from './dates'
+import { pickMeasured, type MeasuredSet } from './prefill'
 import { kgToDisplay, type WeightUnit } from './units'
 
 /** The rows history needs; structurally compatible with the Dexie tables. */
 export interface HistoryInput {
-  workouts: ReadonlyArray<{ id: number; date: string; notes?: string }>
+  workouts: ReadonlyArray<{ id: number; date: string; notes?: string; planKey?: string }>
   links: ReadonlyArray<{ workoutId: number; exerciseId: number; position: number }>
-  sets: ReadonlyArray<SetLike & { workoutId: number; exerciseId: number; setNumber: number }>
+  sets: ReadonlyArray<MeasuredSet & { workoutId: number; exerciseId: number; setNumber: number }>
   exercises: ReadonlyArray<{ id: number; name: string }>
 }
 
@@ -14,13 +16,15 @@ export interface ExerciseSummary {
   id: number
   name: string
   /** In set-number order. */
-  sets: SetLike[]
+  sets: MeasuredSet[]
 }
 
 export interface WorkoutSummary {
   id: number
   date: string
   notes?: string
+  /** "Week 3 · A" for strength-plan workouts. */
+  planLabel?: string
   totalSets: number
   /** In the order they were added to the workout. */
   exercises: ExerciseSummary[]
@@ -64,13 +68,15 @@ export function summariseWorkouts({ workouts, links, sets, exercises }: HistoryI
         name: names.get(id)!,
         sets: workoutSets
           .filter((set) => set.exerciseId === id)
-          .map(({ weightKg, reps }) => ({ weightKg, reps })),
+          .map(pickMeasured),
       }))
 
+      const session = workout.planKey ? parsePlanKey(workout.planKey) : null
       return {
         id: workout.id,
         date: workout.date,
         ...(workout.notes ? { notes: workout.notes } : {}),
+        ...(session ? { planLabel: sessionShortTitle(session) } : {}),
         totalSets: summaries.reduce((n, e) => n + e.sets.length, 0),
         exercises: summaries,
       }
@@ -123,11 +129,22 @@ export function topExercises(
     .slice(0, limit)
 }
 
-/** "62.5×8, 60×7 kg"; bodyweight sets show as "BW×12". */
-export function compactSets(sets: readonly SetLike[], unit: WeightUnit): string {
+/**
+ * "62.5×8, 60×7 kg"; bodyweight sets show as "BW×12". Holds show as "45s, 50s" and carries as
+ * "40m×32, 40m×32 kg".
+ */
+export function compactSets(
+  sets: readonly (SetLike & { durationSec?: number; distanceM?: number })[],
+  unit: WeightUnit,
+): string {
   if (sets.length === 0) return ''
+  const load = (kg: number) => (kg === 0 ? 'BW' : String(kgToDisplay(kg, unit)))
   const text = sets
-    .map((s) => `${s.weightKg === 0 ? 'BW' : kgToDisplay(s.weightKg, unit)}×${s.reps}`)
+    .map((s) => {
+      if (s.durationSec !== undefined) return `${s.durationSec}s`
+      if (s.distanceM !== undefined) return s.weightKg > 0 ? `${s.distanceM}m×${load(s.weightKg)}` : `${s.distanceM}m`
+      return `${load(s.weightKg)}×${s.reps}`
+    })
     .join(', ')
   return sets.some((s) => s.weightKg > 0) ? `${text} ${unit}` : text
 }

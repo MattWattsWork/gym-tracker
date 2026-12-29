@@ -100,7 +100,7 @@ describe('parseBackup rejects', () => {
 describe('backupToCsvRows', () => {
   it('lists one row per set, oldest first, in workout order', () => {
     const { header, rows } = backupToCsvRows(data)
-    expect(header).toEqual([
+    expect(header.slice(0, 8)).toEqual([
       'date',
       'workout_notes',
       'exercise',
@@ -111,9 +111,69 @@ describe('backupToCsvRows', () => {
       'est_1rm_kg',
     ])
     expect(rows).toEqual([
-      ['2026-11-01', '', 'Bench Press', 'Chest', 1, 60, 8, 76],
-      ['2026-11-03', 'Felt good', 'Pull-up', '', 1, 0, 10, 0],
-      ['2026-11-03', 'Felt good', 'Bench Press', 'Chest', 1, 62.5, 8, 79.2],
+      ['2026-11-01', '', 'Bench Press', 'Chest', 1, 60, 8, 76, '', '', '', ''],
+      ['2026-11-03', 'Felt good', 'Pull-up', '', 1, 0, 10, 0, '', '', '', ''],
+      ['2026-11-03', 'Felt good', 'Bench Press', 'Chest', 1, 62.5, 8, 79.2, '', '', '', ''],
+    ])
+  })
+})
+
+describe('backup version 2: plan, bodyweight, time and distance', () => {
+  const v2: BackupData = {
+    exercises: [
+      { id: 1, name: 'Dead Hang', muscleGroup: 'Back', measure: 'time', createdAt: 'x' },
+      { id: 2, name: "Farmer's Carry", measure: 'distance', createdAt: 'x' },
+    ],
+    workouts: [{ id: 1, date: '2027-01-07', planKey: 's1:b1-w01-B', bodyweightKg: 80, createdAt: 'x' }],
+    workoutExercises: [
+      { id: 1, workoutId: 1, exerciseId: 1, position: 0, planSlot: 'B.C1' },
+      { id: 2, workoutId: 1, exerciseId: 2, position: 1 },
+    ],
+    sets: [
+      { id: 1, workoutId: 1, exerciseId: 1, setNumber: 1, weightKg: 0, reps: 1, durationSec: 45, createdAt: 'x' },
+      { id: 2, workoutId: 1, exerciseId: 2, setNumber: 1, weightKg: 32, reps: 1, distanceM: 40, createdAt: 'x' },
+    ],
+  }
+  const v2Text = (patch: (d: BackupData) => void = () => {}) => {
+    const copy = structuredClone(v2)
+    patch(copy)
+    return JSON.stringify(createBackupFile(copy, new Date('2027-01-08T10:00:00Z')))
+  }
+
+  it('writes version 2', () => {
+    expect(JSON.parse(v2Text()).version).toBe(2)
+  })
+
+  it('round-trips plan, bodyweight, time and distance fields', () => {
+    expect(parseBackup(v2Text())).toEqual({ ok: true, data: v2, exportedAt: '2027-01-08T10:00:00.000Z' })
+  })
+
+  it('restores a version 1 backup unchanged', () => {
+    expect(parseBackup(fileText({ version: 1 }))).toEqual({ ok: true, data, exportedAt: '2026-11-20T10:00:00.000Z' })
+  })
+
+  it('rejects a duplicate planKey', () => {
+    const text = v2Text((d) => d.workouts.push({ id: 2, date: '2027-01-08', planKey: 's1:b1-w01-B', createdAt: 'x' }))
+    expect(errorsOf(text).join(' ')).toContain('s1:b1-w01-B')
+  })
+
+  it('rejects a 0-second hang', () => {
+    expect(errorsOf(v2Text((d) => (d.sets[0].durationSec = 0))).join(' ')).toContain('Set 1')
+  })
+
+  it('rejects bad plan keys, slots, measures and bodyweights', () => {
+    expect(errorsOf(v2Text((d) => (d.workouts[0].planKey = 'b1-w99'))).length).toBe(1)
+    expect(errorsOf(v2Text((d) => (d.workoutExercises[0].planSlot = 'Z.9'))).length).toBe(1)
+    expect(errorsOf(v2Text((d) => ((d.exercises[0] as { measure: string }).measure = 'laps'))).length).toBe(1)
+    expect(errorsOf(v2Text((d) => (d.workouts[0].bodyweightKg = 5))).length).toBe(1)
+  })
+
+  it('adds plan, seconds, metres and bodyweight columns', () => {
+    const { header, rows } = backupToCsvRows(v2)
+    expect(header.slice(-4)).toEqual(['plan_session', 'seconds', 'metres', 'bodyweight_kg'])
+    expect(rows).toEqual([
+      ['2027-01-07', '', 'Dead Hang', 'Back', 1, 0, 1, '', 'Block 1 · Week 1 · Session B', 45, '', 80],
+      ['2027-01-07', '', "Farmer's Carry", '', 1, 32, 1, '', 'Block 1 · Week 1 · Session B', '', 40, 80],
     ])
   })
 })

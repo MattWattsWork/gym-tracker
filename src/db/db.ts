@@ -1,12 +1,19 @@
 import Dexie, { type EntityTable } from 'dexie'
 import { STARTER_EXERCISES } from './starterExercises'
 
+/** What one set of an exercise records. */
+export type Measure = 'weight_reps' | 'time' | 'distance'
+
 export interface Exercise {
   id: number
   name: string
   muscleGroup?: string
+  /** Missing means 'weight_reps'. */
+  measure?: Measure
   createdAt: string
 }
+
+export const measureOf = (exercise: Pick<Exercise, 'measure'>): Measure => exercise.measure ?? 'weight_reps'
 
 export interface Workout {
   id: number
@@ -15,6 +22,10 @@ export interface Workout {
   notes?: string
   /** Demo data, removable with "Clear sample data". */
   isSample?: boolean
+  /** Which strength-plan session this workout is, e.g. "s1:b1-w03-A" (see src/plan/queue.ts). */
+  planKey?: string
+  /** Bodyweight recorded on test and retest sessions (kg). */
+  bodyweightKg?: number
   createdAt: string
 }
 
@@ -24,6 +35,8 @@ export interface WorkoutExercise {
   workoutId: number
   exerciseId: number
   position: number
+  /** Which plan slot this exercise fills, e.g. "A.A1" (plan workouts only). */
+  planSlot?: string
 }
 
 export interface WorkoutSet {
@@ -35,6 +48,10 @@ export interface WorkoutSet {
   /** Always kilograms; the lb setting only changes display. */
   weightKg: number
   reps: number
+  /** Time sets (e.g. a dead hang): seconds held. reps is 1. */
+  durationSec?: number
+  /** Distance sets (e.g. a farmer's carry): metres. weightKg is the load per hand; reps is 1. */
+  distanceM?: number
   createdAt: string
 }
 
@@ -52,6 +69,8 @@ export class GymDatabase extends Dexie {
       workoutExercises: '++id, workoutId, exerciseId, [workoutId+exerciseId]',
       sets: '++id, workoutId, exerciseId, [workoutId+exerciseId]',
     })
+    // v2: strength plan. Every new field is optional, so existing rows need no upgrade.
+    this.version(2).stores({ workouts: '++id, date, planKey' })
     // Runs once, when the database is first created on this device.
     this.on('populate', (tx) => {
       const createdAt = new Date().toISOString()

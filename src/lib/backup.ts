@@ -1,10 +1,15 @@
-import type { Exercise, Workout, WorkoutExercise, WorkoutSet } from '../db/db'
+import type { Exercise, Measure, Workout, WorkoutExercise, WorkoutSet } from '../db/db'
+import { PLAN_KEY_PATTERN, PLAN_SLOT_PATTERN, planSessionLabel } from '../plan/queue'
 import { estimateOneRepMax } from './calc'
 import type { CsvValue } from './csv'
-import { MAX_REPS, MAX_WEIGHT } from './parse'
+import { MAX_METRES, MAX_REPS, MAX_SECONDS, MAX_WEIGHT } from './parse'
 
 export const BACKUP_APP = 'gym-tracker'
-export const BACKUP_VERSION = 1
+/** 2 added the strength plan, bodyweight, and time and distance sets. Version 1 files still restore. */
+export const BACKUP_VERSION = 2
+const MEASURES: readonly Measure[] = ['weight_reps', 'time', 'distance']
+const MIN_BODYWEIGHT = 20
+const MAX_BODYWEIGHT = 300
 const MAX_LISTED_ERRORS = 5
 
 export interface BackupData {
@@ -102,27 +107,43 @@ export function parseBackup(text: string): ParseResult {
       if (names.has(key)) return `the name "${r.name}" is used twice.`
       names.add(key)
       if (!isOptionalString(r.muscleGroup)) return 'muscle group must be text.'
+      if (r.measure !== undefined && !MEASURES.includes(r.measure as Measure)) return 'measure is not recognised.'
       return {
         id: r.id as number,
         name: r.name.trim(),
         ...(r.muscleGroup ? { muscleGroup: r.muscleGroup as string } : {}),
+        ...(r.measure !== undefined ? { measure: r.measure as Measure } : {}),
         createdAt: createdAt(r),
       }
     },
     problems,
   )
 
+  const planKeys = new Set<string>()
   const workouts = collect<Workout>(
     raw.workouts as unknown[],
     'Workout',
     (r) => {
       if (!isDate(r.date)) return 'date must look like 2026-11-20.'
       if (!isOptionalString(r.notes)) return 'notes must be text.'
+      if (r.planKey !== undefined) {
+        if (typeof r.planKey !== 'string' || !PLAN_KEY_PATTERN.test(r.planKey)) return 'plan session is not recognised.'
+        if (planKeys.has(r.planKey)) return `plan session "${r.planKey}" is used twice.`
+        planKeys.add(r.planKey)
+      }
+      if (
+        r.bodyweightKg !== undefined &&
+        (typeof r.bodyweightKg !== 'number' || !(r.bodyweightKg >= MIN_BODYWEIGHT && r.bodyweightKg <= MAX_BODYWEIGHT))
+      ) {
+        return `bodyweight must be between ${MIN_BODYWEIGHT} and ${MAX_BODYWEIGHT} kg.`
+      }
       return {
         id: r.id as number,
         date: r.date,
         ...(r.notes ? { notes: r.notes as string } : {}),
         ...(r.isSample === true ? { isSample: true } : {}),
+        ...(r.planKey !== undefined ? { planKey: r.planKey as string } : {}),
+        ...(r.bodyweightKg !== undefined ? { bodyweightKg: r.bodyweightKg as number } : {}),
         createdAt: createdAt(r),
       }
     },
@@ -142,11 +163,15 @@ export function parseBackup(text: string): ParseResult {
       const missing = references(r)
       if (missing) return missing
       if (!isWhole(r.position, 0)) return 'position must be a whole number.'
+      if (r.planSlot !== undefined && (typeof r.planSlot !== 'string' || !PLAN_SLOT_PATTERN.test(r.planSlot))) {
+        return 'plan slot is not recognised.'
+      }
       return {
         id: r.id as number,
         workoutId: r.workoutId as number,
         exerciseId: r.exerciseId as number,
         position: r.position,
+        ...(r.planSlot !== undefined ? { planSlot: r.planSlot as string } : {}),
       }
     },
     problems,
@@ -163,6 +188,12 @@ export function parseBackup(text: string): ParseResult {
         return `weight must be between 0 and ${MAX_WEIGHT} kg.`
       }
       if (!isWhole(r.reps, 1, MAX_REPS)) return `reps must be a whole number from 1 to ${MAX_REPS}.`
+      if (r.durationSec !== undefined && !isWhole(r.durationSec, 1, MAX_SECONDS)) {
+        return `time must be a whole number of seconds from 1 to ${MAX_SECONDS}.`
+      }
+      if (r.distanceM !== undefined && !isWhole(r.distanceM, 1, MAX_METRES)) {
+        return `distance must be a whole number of metres from 1 to ${MAX_METRES}.`
+      }
       return {
         id: r.id as number,
         workoutId: r.workoutId as number,
@@ -170,6 +201,8 @@ export function parseBackup(text: string): ParseResult {
         setNumber: r.setNumber,
         weightKg: r.weightKg,
         reps: r.reps,
+        ...(r.durationSec !== undefined ? { durationSec: r.durationSec as number } : {}),
+        ...(r.distanceM !== undefined ? { distanceM: r.distanceM as number } : {}),
         createdAt: createdAt(r),
       }
     },
@@ -208,6 +241,10 @@ export const CSV_HEADER = [
   'weight_kg',
   'reps',
   'est_1rm_kg',
+  'plan_session',
+  'seconds',
+  'metres',
+  'bodyweight_kg',
 ] as const
 
 /** One row per set, oldest workout first, exercises in workout order. */
@@ -241,7 +278,14 @@ export function backupToCsvRows(data: BackupData): { header: string[]; rows: Csv
         s.setNumber,
         s.weightKg,
         s.reps,
-        Math.round(estimateOneRepMax(s.weightKg, s.reps) * 10) / 10,
+        // A 1RM estimate means nothing for a hold or a carry.
+        s.durationSec !== undefined || s.distanceM !== undefined
+          ? ''
+          : Math.round(estimateOneRepMax(s.weightKg, s.reps) * 10) / 10,
+        workout.planKey ? planSessionLabel(workout.planKey) : '',
+        s.durationSec ?? '',
+        s.distanceM ?? '',
+        workout.bodyweightKg ?? '',
       ]
     })
 

@@ -5,7 +5,7 @@ import { Link, useParams } from 'react-router'
 import { PageHeader } from '../components/PageHeader'
 import { ProgressChart, formatMetric } from '../components/ProgressChart'
 import { Segmented } from '../components/Segmented'
-import { db } from '../db/db'
+import { db, measureOf } from '../db/db'
 import { exerciseHistory } from '../db/repo'
 import { formatDate, formatShortDate } from '../lib/dates'
 import { chartPoints, sessionSeries, type Metric } from '../lib/progress'
@@ -25,6 +25,8 @@ const METRIC_TITLES: Record<Metric, string> = {
   e1rm: 'Best estimated 1RM each session',
   volume: 'Total volume each session (weight × reps)',
   reps: 'Total reps each session',
+  seconds: 'Longest hold each session (seconds)',
+  metres: 'Furthest carry each session (metres)',
 }
 
 async function load(id: number) {
@@ -55,7 +57,10 @@ export default function ExerciseProgressPage() {
   const series = sessionSeries(history)
   const records = exerciseRecords(history)
   const bodyweightOnly = history.every((s) => s.weightKg === 0)
-  const shown: Metric = bodyweightOnly ? 'reps' : metric
+  const measure = measureOf(exercise)
+  const fixedMetric: Metric | null =
+    measure === 'time' ? 'seconds' : measure === 'distance' ? 'metres' : bodyweightOnly ? 'reps' : null
+  const shown: Metric = fixedMetric ?? metric
   const points = chartPoints(series, shown, unit)
 
   return (
@@ -74,7 +79,7 @@ export default function ExerciseProgressPage() {
         <p className={muted}>Log a set of {exercise.name} to see its progress here.</p>
       ) : (
         <div className="space-y-4">
-          {!bodyweightOnly && (
+          {fixedMetric === null && (
             <Segmented label="Chart" options={WEIGHT_METRICS} value={metric} onChange={setMetric} />
           )}
 
@@ -128,7 +133,7 @@ export default function ExerciseProgressPage() {
             )}
           </section>
 
-          <section aria-label="Personal records" className="space-y-3">
+          {measure === 'weight_reps' && <section aria-label="Personal records" className="space-y-3">
             <h2 className={cx(fieldLabel, 'px-1')}>Personal records</h2>
             {(records.heaviest || records.bestE1rm) && (
               <div className="grid grid-cols-2 gap-3">
@@ -175,7 +180,7 @@ export default function ExerciseProgressPage() {
                 <p className={cx('mt-2 text-xs', muted)}>Showing your 10 heaviest weights.</p>
               )}
             </div>
-          </section>
+          </section>}
 
           <Link
             to={`/history?q=${encodeURIComponent(exercise.name)}`}

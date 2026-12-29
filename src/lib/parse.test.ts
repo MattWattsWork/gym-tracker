@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseReps, parseWeight } from './parse'
+import { parseMetres, parseReps, parseSeconds, parseWeight } from './parse'
 
 describe('parseWeight', () => {
   it('reads plain and decimal numbers', () => {
@@ -37,5 +37,32 @@ describe('parseReps', () => {
     expect(parseReps('8.5')).toBeNull()
     expect(parseReps('')).toBeNull()
     expect(parseReps('1000')).toBeNull()
+  })
+})
+
+describe('parseSeconds', () => {
+  it('accepts whole seconds from 1 to 3600', () => {
+    expect(parseSeconds('45')).toBe(45)
+    expect(parseSeconds('3600')).toBe(3600)
+  })
+
+  it('rejects zero, decimals and anything over an hour', () => {
+    expect(parseSeconds('0')).toBeNull()
+    expect(parseSeconds('4.5')).toBeNull()
+    expect(parseSeconds('3601')).toBeNull()
+    expect(parseSeconds('')).toBeNull()
+  })
+})
+
+describe('parseMetres', () => {
+  it('accepts whole metres from 1 to 10000', () => {
+    expect(parseMetres('40')).toBe(40)
+    expect(parseMetres('10000')).toBe(10000)
+  })
+
+  it('rejects zero, decimals and over 10 km', () => {
+    expect(parseMetres('0')).toBeNull()
+    expect(parseMetres('30.5')).toBeNull()
+    expect(parseMetres('10001')).toBeNull()
   })
 })

@@ -144,3 +144,41 @@ describe('compactSets', () => {
     expect(compactSets([], 'kg')).toBe('')
   })
 })
+
+describe('compactSets with time and distance sets', () => {
+  it('compacts time and distance sets', () => {
+    const hang = [
+      { weightKg: 0, reps: 1, durationSec: 45 },
+      { weightKg: 0, reps: 1, durationSec: 50 },
+    ]
+    expect(compactSets(hang, 'kg')).toBe('45s, 50s')
+    const carry = [
+      { weightKg: 32, reps: 1, distanceM: 40 },
+      { weightKg: 32, reps: 1, distanceM: 40 },
+    ]
+    expect(compactSets(carry, 'kg')).toBe('40m×32, 40m×32 kg')
+  })
+})
+
+describe('plan workouts and measured sets in history', () => {
+  const planInput: HistoryInput = {
+    exercises: [{ id: 1, name: 'Dead Hang' }],
+    workouts: [
+      { id: 1, date: '2027-01-07', planKey: 's1:b1-w01-B' },
+      { id: 2, date: '2027-01-09' },
+    ],
+    links: [{ workoutId: 1, exerciseId: 1, position: 0 }],
+    sets: [{ workoutId: 1, exerciseId: 1, setNumber: 1, weightKg: 0, reps: 1, durationSec: 45 }],
+  }
+
+  it('labels plan workouts', () => {
+    const [outside, plan] = summariseWorkouts(planInput)
+    expect(plan.planLabel).toBe('Week 1 · B')
+    expect(outside.planLabel).toBeUndefined()
+  })
+
+  it('keeps seconds and metres on summarised sets', () => {
+    const [, plan] = summariseWorkouts(planInput)
+    expect(plan.exercises[0].sets[0]).toEqual({ weightKg: 0, reps: 1, durationSec: 45 })
+  })
+})

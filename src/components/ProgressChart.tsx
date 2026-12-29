@@ -16,6 +16,8 @@ const MAX_PLAIN_DOTS = 40
 
 export function formatMetric(value: number, metric: Metric, unit: WeightUnit): string {
   if (metric === 'reps') return `${value} reps`
+  if (metric === 'seconds') return `${value} s`
+  if (metric === 'metres') return `${value} m`
   return `${value.toLocaleString('en-GB')} ${unit}`
 }
 

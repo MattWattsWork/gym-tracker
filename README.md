@@ -2,6 +2,7 @@
 
 A fast, simple workout log for your phone. Add it to your home screen and it works like an app, even offline in a gym with no signal.
 
+- **A built-in 12-week strength plan:** Home shows the next session, with each exercise's target and a suggested weight. One tap starts it.
 - **Log workouts quickly:** large buttons, ± steppers, weight and reps pre-filled from last time, one-tap "Repeat" for the last set.
 - **History:** every workout, newest first, filterable by exercise.
 - **Progress:** charts of your top set, estimated one-rep max (Epley) and volume for each exercise, plus personal records.
@@ -156,6 +157,23 @@ The site redeploys automatically. Installed phones fetch the new version in the 
 1. Open `https://YOUR-USERNAME.github.io/gym-tracker/` in **Chrome**.
 2. Tap **Install app** on the app's Home or Settings screen, or Chrome's **⋮** menu → **Add to Home screen** → **Install**.
 3. Open **Gym Tracker** from the new icon.
+
+---
+
+## Strength plan
+
+The app has a 12-week strength block built in: two full-body sessions a week (A and B), worked through in order on whatever days suit you.
+
+- **Start with the strength test.** Home's first card is the test: work up to a heavy single (or a rep max of 5 or fewer) on squat, weighted pull-up, trap-bar deadlift and overhead press, and enter your bodyweight. The app estimates each one-rep max (Epley) and uses it for the main-lift weights.
+- **Next workout.** Home always shows the next session you haven't done, e.g. "Week 3 · Session A", with every exercise's target (sets × reps, % of max, reps in reserve) and a suggested weight. Tap **Start** and the workout opens with everything added. A session counts as done once it has one set logged.
+- **Missed a week?** Nothing breaks: the queue waits for you.
+- **Suggested weights.** Main lifts use the percentage of your tested max. Secondary lifts go up about 2.5% when you hit every rep the week before (dumbbells in 2 kg steps), and stay put if you didn't. Weeks 6 and 12 are deloads.
+- **Swaps.** Tap ⇄ on an exercise (before logging a set on it) to use the plan's alternative, e.g. lat pulldown for weighted pull-ups. Later sessions keep your choice until you swap back.
+- **Holds and carries.** The dead hang records seconds; the farmer's carry records metres and the weight per hand.
+- **After week 12** the retest sessions set your new maxes, and Home offers block 2.
+- **Outside the plan.** "Log a workout outside the plan" works as before and doesn't move the queue.
+
+The plan itself lives in `src/plan/strengthPlan.ts` and `src/plan/targets.ts`.
 
 ---
 

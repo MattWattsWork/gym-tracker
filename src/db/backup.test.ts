@@ -39,3 +39,13 @@ describe('export and import', () => {
     expect(await createWorkout('2026-11-20')).toBeGreaterThan(workout)
   })
 })
+
+describe('restoring plan workouts', () => {
+  it('replaceAllData keeps the planKey index usable', async () => {
+    const workout = await createWorkout('2027-01-04')
+    await db.workouts.update(workout, { planKey: 's1:b1-w01-A' })
+    const exported = await readAllData()
+    await replaceAllData(exported)
+    expect(await db.workouts.where('planKey').equals('s1:b1-w01-A').count()).toBe(1)
+  })
+})

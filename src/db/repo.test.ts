@@ -11,6 +11,8 @@ import {
   deleteExercise,
   deleteSet,
   deleteWorkout,
+  exerciseHistory,
+  getPrMap,
   getPrefill,
   loggedWorkoutDates,
   removeExerciseFromWorkout,
@@ -213,5 +215,43 @@ describe('loggedWorkoutDates', () => {
     await addSet(friday, bench, 62.5, 8)
 
     expect((await loggedWorkoutDates()).sort()).toEqual(['2026-11-16', '2026-11-20'])
+  })
+})
+
+describe('time and distance sets', () => {
+  const add = (name: string, measure: 'time' | 'distance') =>
+    db.exercises.add({ name, measure, createdAt: '2026-12-29T00:00:00.000Z' })
+
+  it('stores seconds on a time set and repeats it', async () => {
+    const hang = await add('Dead Hang', 'time')
+    const workout = await createWorkout('2026-12-29')
+    await addSet(workout, hang, 0, 1, { durationSec: 45 })
+    await repeatLastSet(workout, hang)
+    const sets = await setsOf(workout, hang)
+    expect(sets.map((s) => s.durationSec)).toEqual([45, 45])
+    expect(sets.map((s) => s.reps)).toEqual([1, 1])
+  })
+
+  it('stores metres and load on a distance set', async () => {
+    const carry = await add("Farmer's Carry", 'distance')
+    const workout = await createWorkout('2026-12-29')
+    await addSet(workout, carry, 32, 1, { distanceM: 40 })
+    expect((await setsOf(workout, carry))[0]).toMatchObject({ weightKg: 32, reps: 1, distanceM: 40 })
+  })
+
+  it('includes seconds and metres in exercise history', async () => {
+    const hang = await add('Dead Hang', 'time')
+    const workout = await createWorkout('2026-12-29')
+    await addSet(workout, hang, 0, 1, { durationSec: 50 })
+    expect((await exerciseHistory([hang])).get(hang)?.[0].durationSec).toBe(50)
+  })
+
+  it('gives no PRs for time or distance exercises', async () => {
+    const hang = await add('Dead Hang', 'time')
+    const first = await createWorkout('2026-12-20')
+    await addSet(first, hang, 0, 1, { durationSec: 30 })
+    const second = await createWorkout('2026-12-27')
+    await addSet(second, hang, 5, 2, { durationSec: 60 })
+    expect((await getPrMap([hang])).size).toBe(0)
   })
 })

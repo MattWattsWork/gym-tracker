@@ -3,6 +3,7 @@ import { ChevronRight, Download, Plus } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import { exportJsonBackup } from '../backupActions'
 import { InstallHint } from '../components/InstallHint'
+import { NextWorkoutCard } from '../components/NextWorkoutCard'
 import { PageHeader } from '../components/PageHeader'
 import { SampleDataControls } from '../components/SampleDataControls'
 import { useToast } from '../components/Toast'
@@ -83,9 +84,11 @@ export default function HomePage() {
       <PageHeader title="Gym Tracker" subtitle={formatDate(today)} />
 
       <div className="space-y-6">
-        <button type="button" className={cx(btn('primary', 'xl'), 'w-full')} onClick={() => void start()}>
-          <Plus className="size-6" aria-hidden />
-          Start workout
+        <NextWorkoutCard unit={settings.unit} />
+
+        <button type="button" className={cx(btn('secondary'), 'w-full')} onClick={() => void start()}>
+          <Plus className="size-5" aria-hidden />
+          Log a workout outside the plan
         </button>
 
         {todays && todays.length > 0 && (

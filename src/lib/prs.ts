@@ -5,6 +5,8 @@ export type PrKind = 'weight' | 'e1rm' | 'reps'
 
 /** A logged set of one exercise with enough context to order it in time. */
 export interface HistorySet extends SetLike {
+  durationSec?: number
+  distanceM?: number
   id: number
   workoutId: number
   date: string

@@ -76,3 +76,12 @@ describe('prefillForSet', () => {
     expect(result).not.toBe(previous[0])
   })
 })
+
+describe('prefillForSet with time and distance sets', () => {
+  it('carries seconds and metres from the source set', () => {
+    const previous = [{ ...s(1, '2026-12-20', 1, 0, 1), durationSec: 45 }]
+    expect(prefillForSet(1, [], previous)).toEqual({ weightKg: 0, reps: 1, durationSec: 45 })
+    const today = [{ ...s(2, '2026-12-27', 1, 32, 1), distanceM: 40 }]
+    expect(prefillForSet(2, today, [])).toEqual({ weightKg: 32, reps: 1, distanceM: 40 })
+  })
+})

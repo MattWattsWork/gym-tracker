@@ -23,7 +23,14 @@ export function WorkoutListItem({ workout, unit, today }: WorkoutListItemProps) 
       >
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-3">
-            <p className="font-semibold">{dayLabel(workout.date, today)}</p>
+            <p className="font-semibold">
+              {dayLabel(workout.date, today)}
+              {workout.planLabel && (
+                <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
+                  {workout.planLabel}
+                </span>
+              )}
+            </p>
             <p className={cx('shrink-0 text-sm tabular-nums', muted)}>
               {workout.totalSets === 0 ? 'No sets' : plural(workout.totalSets, 'set')}
             </p>

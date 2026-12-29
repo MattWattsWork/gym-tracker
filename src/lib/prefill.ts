@@ -2,6 +2,8 @@ import type { SetLike } from './calc'
 
 /** A logged set of one exercise, tagged with its workout's id and date. */
 export interface SessionSet extends SetLike {
+  durationSec?: number
+  distanceM?: number
   workoutId: number
   workoutDate: string
   setNumber: number
@@ -41,9 +43,25 @@ export function previousSessionSets(
  */
 export function prefillForSet(
   nextSetNumber: number,
-  currentSets: readonly SetLike[],
-  previousSets: readonly SetLike[],
-): SetLike | null {
+  currentSets: readonly MeasuredSet[],
+  previousSets: readonly MeasuredSet[],
+): MeasuredSet | null {
   const source = previousSets[nextSetNumber - 1] ?? currentSets[currentSets.length - 1]
-  return source ? { weightKg: source.weightKg, reps: source.reps } : null
+  return source ? pickMeasured(source) : null
+}
+
+/** Weight and reps, plus seconds or metres for time and distance sets. */
+export interface MeasuredSet extends SetLike {
+  durationSec?: number
+  distanceM?: number
+}
+
+/** Copies just the measured values of a set (no ids or dates). */
+export function pickMeasured(set: MeasuredSet): MeasuredSet {
+  return {
+    weightKg: set.weightKg,
+    reps: set.reps,
+    ...(set.durationSec !== undefined ? { durationSec: set.durationSec } : {}),
+    ...(set.distanceM !== undefined ? { distanceM: set.distanceM } : {}),
+  }
 }
