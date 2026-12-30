@@ -2,7 +2,8 @@ import { PLAN_ID } from './strengthPlan'
 import type { PlanSession, PlanState, PlanWorkoutRef, SessionCode } from './types'
 
 export const WEEKS_PER_BLOCK = 12
-export const PLAN_KEY_PATTERN = /^s1:b([1-9]\d*)-(test|w(0[1-9]|1[0-2])-([AB]))$/
+/** A session key of this plan, e.g. "s1:b1-test" or "s1:b2-w03-A". */
+export const PLAN_KEY_PATTERN = new RegExp(`^${PLAN_ID}:b([1-9]\\d*)-(test|w(0[1-9]|1[0-2])-([AB]))$`)
 export const PLAN_SLOT_PATTERN = /^(T\.[1-4]|A\.(P|A1|A2|B1|B2|C)|B\.(P|A1|A2|B1|B2|C1|C2))$/
 
 const pad = (n: number) => String(n).padStart(2, '0')

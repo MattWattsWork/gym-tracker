@@ -120,17 +120,24 @@ export async function latestBodyweightKg(): Promise<number | null> {
   return withBodyweight.sort(newestFirst)[0]?.bodyweightKg ?? null
 }
 
-/** Best estimated max from the lift's recent history (not sample data), for when there's no test. */
-async function recentMaxKg(exerciseId: number, bodyweightKg: number | null, def?: PlanExerciseDef) {
+/**
+ * Best estimated max from the lift's history in the weeks before the block started (not sample
+ * data), for when there's no test. Fixed for the block, so it doesn't move as sets are logged.
+ */
+async function recentMaxKg(
+  exerciseId: number,
+  bodyweightKg: number | null,
+  def: PlanExerciseDef | undefined,
+  blockStart: string,
+) {
   const sets = await db.sets.where('exerciseId').equals(exerciseId).toArray()
   const workouts = await db.workouts.bulkGet([...new Set(sets.map((s) => s.workoutId))])
-  const today = todayISO()
   const recent = new Set(
     workouts
       .filter((w): w is Workout => w !== undefined && !w.isSample)
       .filter((w) => {
-        const age = daysBetween(w.date, today)
-        return age >= 0 && age <= FALLBACK_DAYS
+        const age = daysBetween(w.date, blockStart)
+        return age > 0 && age <= FALLBACK_DAYS
       })
       .map((w) => w.id),
   )
@@ -161,8 +168,14 @@ async function suggestionFor(
       .flatMap((w) => setsIn(data, w.id, exercise.id))
     const bodyweightKg = await latestBodyweightKg()
     const bodyweightLoaded = def?.bodyweightLoaded === true
+    const blockStart =
+      data.workouts
+        .filter((w) => parsePlanKey(w.planKey ?? '')?.block === session.block)
+        .map((w) => w.date)
+        .sort()[0] ?? todayISO()
     const maxKg =
-      testedMaxKg(testSets, bodyweightKg, bodyweightLoaded) ?? (await recentMaxKg(exercise.id, bodyweightKg, def))
+      testedMaxKg(testSets, bodyweightKg, bodyweightLoaded) ??
+      (await recentMaxKg(exercise.id, bodyweightKg, def, blockStart))
     return mainLiftSuggestion({ pct: target.pct ?? 0, maxKg, bodyweightKg, bodyweightLoaded, stepKg, unit })
   }
 
@@ -176,11 +189,19 @@ async function suggestionFor(
     const exact = source ? setsIn(data, source.id, exercise.id) : []
     if (exact.length > 0) return secondarySuggestion({ ...base, sourceSets: exact, exactSource: true })
 
-    // Otherwise the latest earlier session where this exercise filled this slot.
+    // Otherwise the latest earlier session of this block where this exercise filled this slot,
+    // skipping deload weeks (their lighter weights would drag the suggestion down).
     const rank = queueRank(session)
     const earlier = data.workouts
       .map((w) => ({ w, s: parsePlanKey(w.planKey ?? '') }))
-      .filter((x): x is { w: Workout; s: PlanSession } => x.s !== null && queueRank(x.s) < rank)
+      .filter(
+        (x): x is { w: Workout; s: PlanSession } =>
+          x.s !== null &&
+          x.s.block === session.block &&
+          x.s.week !== 6 &&
+          x.s.week !== 12 &&
+          queueRank(x.s) < rank,
+      )
       .sort((a, b) => queueRank(b.s) - queueRank(a.s))
       .find(
         ({ w }) =>
@@ -199,13 +220,18 @@ async function suggestionFor(
  * Returns ids keyed by lower-cased name.
  */
 export async function ensurePlanExercises(): Promise<Map<string, number>> {
-  return db.transaction('rw', db.exercises, async () => {
+  return db.transaction('rw', db.exercises, db.sets, async () => {
     const byName = new Map((await db.exercises.toArray()).map((e) => [lower(e.name), e]))
     const ids = new Map<string, number>()
     for (const def of Object.values(PLAN_EXERCISES)) {
       const existing = byName.get(lower(def.name))
       if (existing) {
-        if (existing.measure === undefined && def.measure !== 'weight_reps') {
+        // Only an unused exercise changes measure: sets already logged as weight × reps keep meaning that.
+        if (
+          existing.measure === undefined &&
+          def.measure !== 'weight_reps' &&
+          (await db.sets.where('exerciseId').equals(existing.id).count()) === 0
+        ) {
           await db.exercises.update(existing.id, { measure: def.measure })
         }
         ids.set(lower(def.name), existing.id)

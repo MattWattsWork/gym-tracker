@@ -76,7 +76,9 @@ export function summariseWorkouts({ workouts, links, sets, exercises }: HistoryI
         id: workout.id,
         date: workout.date,
         ...(workout.notes ? { notes: workout.notes } : {}),
-        ...(session ? { planLabel: sessionShortTitle(session) } : {}),
+        ...(session
+          ? { planLabel: session.block > 1 ? `Block ${session.block} · ${sessionShortTitle(session)}` : sessionShortTitle(session) }
+          : {}),
         totalSets: summaries.reduce((n, e) => n + e.sets.length, 0),
         exercises: summaries,
       }

@@ -4,6 +4,8 @@ import type { PlanExerciseDef, PlanSlotDef, SessionCode } from './types'
  * The 12-week strength block: two full-body sessions a week (A and B) after a one-off strength
  * test, using the "3-to-5" strength method. Targets per week live in targets.ts.
  * Changing the plan? Give it a new PLAN_ID and keep this one, so past workouts keep their labels.
+ * The app reads one plan at a time (queue, targets, backup checks), so supporting two plans side
+ * by side would also mean recognising old keys in src/plan/queue.ts.
  */
 export const PLAN_ID = 's1'
 

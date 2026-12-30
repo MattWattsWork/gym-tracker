@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { sessionsForBlock } from '../plan/queue'
 import { db } from './db'
 import {
@@ -10,7 +10,7 @@ import {
   startPlanSession,
   swapPlanExercise,
 } from './plan'
-import { addSet, deleteExercise, updateExercise, updateWorkout } from './repo'
+import { addSet, createExercise, createWorkout, deleteExercise, updateExercise, updateWorkout } from './repo'
 
 beforeEach(async () => {
   await db.delete()
@@ -229,5 +229,59 @@ describe('review fixes', () => {
     expect(info.bySlotExercise.get(await idOf('Neutral-grip DB Bench Press'))?.stepKg).toBe(2)
     expect(info.bySlotExercise.get(await idOf('Back Squat'))?.stepKg).toBe(2.5)
     expect(info.bySlotExercise.get(await idOf('Weighted Pull-up'))?.target).toContain('Log the added weight only')
+  })
+})
+
+describe('fallback suggestions', () => {
+  const bench = () => idOf('Neutral-grip DB Bench Press')
+  const benchTip = async (key: string, date: string) => {
+    const id = await startPlanSession(key, date)
+    return (await getPlanWorkoutInfo(id, 'kg'))!.bySlotExercise.get(await bench())?.suggestion
+  }
+
+  it('a secondary lift skips deload weeks when last week is missing', async () => {
+    await logTest()
+    await addSet(await startPlanSession('s1:b1-w05-A', '2027-02-01'), await bench(), 30, 5)
+    await addSet(await startPlanSession('s1:b1-w06-A', '2027-02-08'), await bench(), 20, 5)
+    // Week 7 normally copies week 4, which was never done.
+    expect(await benchTip('s1:b1-w07-A', '2027-02-15')).toBe('~30 kg')
+  })
+
+  it('a secondary lift does not carry weights over from the previous block', async () => {
+    await logTest()
+    await addSet(await startPlanSession('s1:b1-w11-A', '2027-03-15'), await bench(), 40, 5)
+    expect(await benchTip('s1:b2-w02-A', '2027-04-05')).toBe('Pick a weight you could do 3 more reps with')
+  })
+
+  it('a main lift without a test uses history from before the block and stays put', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2027-01-07T12:00:00'))
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    await logTest()
+    const trapBar = await idOf('Trap-bar Deadlift')
+    await addSet(await createWorkout('2026-12-20'), trapBar, 140, 5)
+    const w1 = await startPlanSession('s1:b1-w01-B', '2027-01-07')
+    const tip = async () => (await getPlanWorkoutInfo(w1, 'kg'))!.bySlotExercise.get(trapBar)?.suggestion
+    // 0.75 × Epley(140 × 5) = 0.75 × 163.3 ≈ 122.5
+    expect(await tip()).toBe('~122.5 kg')
+    await addSet(w1, trapBar, 200, 5)
+    expect(await tip()).toBe('~122.5 kg')
+  })
+})
+
+describe('existing hang and carry exercises', () => {
+  it('leaves an exercise with weight × reps history as it is', async () => {
+    const hang = await createExercise('Dead Hang', 'Back')
+    await addSet(await createWorkout('2026-12-01'), hang, 0, 45)
+    await startPlanSession('s1:b1-w01-B')
+    expect((await db.exercises.get(hang))?.measure).toBeUndefined()
+  })
+
+  it('switches an unused one to the plan measure', async () => {
+    const carry = await createExercise("Farmer's Carry")
+    await startPlanSession('s1:b1-w01-A')
+    expect((await db.exercises.get(carry))?.measure).toBe('distance')
   })
 })

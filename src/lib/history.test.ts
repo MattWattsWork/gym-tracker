@@ -182,3 +182,19 @@ describe('plan workouts and measured sets in history', () => {
     expect(plan.exercises[0].sets[0]).toEqual({ weightKg: 0, reps: 1, durationSec: 45 })
   })
 })
+
+describe('plan labels across blocks', () => {
+  it('adds the block number from block 2 on', () => {
+    const [b2, b1] = summariseWorkouts({
+      exercises: [],
+      links: [],
+      sets: [],
+      workouts: [
+        { id: 1, date: '2027-01-07', planKey: 's1:b1-w01-B' },
+        { id: 2, date: '2027-04-07', planKey: 's1:b2-w01-B' },
+      ],
+    })
+    expect(b1.planLabel).toBe('Week 1 · B')
+    expect(b2.planLabel).toBe('Block 2 · Week 1 · B')
+  })
+})
